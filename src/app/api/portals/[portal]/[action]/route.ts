@@ -1,3 +1,4 @@
+import { externalIntegrationsPaused } from "@/services/integration-mode";
 import { randomBytes } from "node:crypto";
 import { MongoServerError } from "mongodb";
 import { NextRequest, NextResponse } from "next/server";
@@ -37,6 +38,7 @@ function signIn() {
 
 export async function POST(request: NextRequest, context: Context) {
   const { portal, action } = await context.params;
+  if (externalIntegrationsPaused() && action !== "disconnect") return feedback("Portal integrations are paused. Use My Job Shortlist for Python search.");
   const provider = identityProvider(portal);
   if (!provider || (action !== "connect" && action !== "disconnect")) return new Response(null, { status: 404 });
   if (request.headers.get("origin") !== origin(request)) return new Response(null, { status: 403 });
@@ -71,6 +73,7 @@ export async function POST(request: NextRequest, context: Context) {
 
 export async function GET(request: NextRequest, context: Context) {
   const { portal, action } = await context.params;
+  if (externalIntegrationsPaused() && action !== "disconnect") return feedback("Portal integrations are paused. Use My Job Shortlist for Python search.");
   const provider = identityProvider(portal);
   if (!provider || action !== "callback") return new Response(null, { status: 404 });
   if (!provider.credentials) return feedback("This portal needs OAuth app credentials before you can link an account.");

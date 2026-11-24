@@ -1,3 +1,5 @@
+import { trackingStatuses } from "../services/tracking-schema";
+import { externalIntegrationsPaused } from "../services/integration-mode";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -14,14 +16,16 @@ import { profileFields, type Field, type MasterResume, type Profile } from "../s
 import type { SavedJob } from "../services/saved-jobs";
 import type { Account } from "../services/accounts";
 
-export const navigation = [
-  ["/", "Overview", LayoutDashboard], ["/discover", "Discover Jobs", Compass],
-  ["/recommended", "Recommended Jobs", Sparkles], ["/applications", "My Applications", BriefcaseBusiness],
-  ["/resumes", "Resume Studio", FileText], ["/cover-letters", "Cover Letters", Mail],
-  ["/portals", "Job Portals", Network], ["/notifications", "Notifications", Bell],
-  ["/automation", "Automation Center", Zap], ["/audit", "Audit Trail", History],
+export const allNavigation = [
+  ["/", "Overview", LayoutDashboard],
+  ["/recommended", "My Job Shortlist", Sparkles],
+  ["/resumes", "Resume Studio", FileText],
+  ["/discover", "Discover Jobs", Compass], ["/applications", "Tracked Jobs", BriefcaseBusiness],
+  ["/cover-letters", "Cover Letters", Mail], ["/portals", "Job Portals", Network],
+  ["/notifications", "Notifications", Bell], ["/automation", "Automation Center", Zap], ["/audit", "Audit Trail", History],
   ["/profile", "My Profile", UserRound], ["/settings", "Settings", Settings],
 ] as const;
+export const navigation = ["/", "/recommended", "/applications", "/resumes", "/profile", "/settings"].map(path => allNavigation.find(([url]) => url === path)!);
 
 const api = "/api/workspace";
 const clock = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
@@ -38,13 +42,13 @@ function Brand() {
 }
 
 export function Shell({ path, account, children }: { path: string; account: Account | null; children: React.ReactNode }) {
-  const name = navigation.find(([url]) => url === path)?.[1] ?? "Overview";
+  const name = allNavigation.find(([url]) => url === path)?.[1] ?? "Overview";
   return <div className="shell">
     <aside className="sidebar">
       <Brand />
       <nav aria-label="Workspace">
         {navigation.map(([url, label, Icon], index) => <div key={url}>
-          {[0, 4, 8, 10].includes(index) && <p className="nav-label">{({ 0: "Workspace", 4: "Resources", 8: "Operations", 10: "Account" })[index as 0 | 4 | 8 | 10]}</p>}
+          {[0, 3, 4].includes(index) && <p className="nav-label">{({ 0: "Workspace", 3: "Resume", 4: "Account" })[index as 0 | 3 | 4]}</p>}
           <Link href={url} className={url === path ? "nav-link selected" : "nav-link"} aria-current={url === path ? "page" : undefined}><Icon size={17} />{label}</Link>
         </div>)}
       </nav>
@@ -54,7 +58,6 @@ export function Shell({ path, account, children }: { path: string; account: Acco
       <header className="topbar">
         <span className="breadcrumb">Workspace <ChevronRight size={14} /> <strong>{name}</strong></span>
         <div className="top-actions">
-          <Link className="icon-button" aria-label="Notifications" href="/notifications"><Bell size={19} /></Link>
           {account ? <Link className="avatar" aria-label="My profile" href="/profile">{account.name.slice(0, 2).toUpperCase()}</Link> : <Link className="button secondary compact" href="/login">Sign in <ArrowRight size={15} /></Link>}
         </div>
       </header>
@@ -101,26 +104,26 @@ export function Activity({ events }: { events: AuditItem[] }) {
 
 export function Overview({ account, resumeCount, linkedCount, events, active }: { account: Account | null; resumeCount: number; linkedCount: number; events: AuditItem[]; active: boolean }) {
   return <>
-    <Heading title="Overview" detail="Manage your job search from one workspace." action={<Link className="button secondary" href="/portals">View job portals <ArrowUpRight size={16} /></Link>} />
+    <Heading title="Find your next fit" detail="Focus your search on roles that match your experience and goals." action={<Link className="button secondary" href="/recommended">Open my shortlist <ArrowUpRight size={16} /></Link>} />
     <section className="hero">
       <div className="hero-body">
         <span className="hero-status"><span />{!account ? "Workspace preview" : active ? "Job search active" : "Job search paused"}</span>
         <h2>{account ? `Welcome, ${account.name.split(" ")[0]}.` : "Your next role starts here."}</h2>
-        <p>{account ? resumeCount ? "Review your professional profile and keep your job preferences up to date." : "Upload your master resume to start building your professional profile." : "Create an account to build your profile, store your master resume and manage job-search preferences."}</p>
-        <Link className="button white" href={account ? resumeCount ? "/profile" : "/resumes" : "/register"}>{account ? resumeCount ? "Review profile" : "Upload resume" : "Create workspace"} <ArrowRight size={17} /></Link>
+        <p>{account ? resumeCount ? "Find relevant roles, understand the fit, and decide where to spend your application effort." : "Upload your master resume to start building your professional profile." : "Find roles that fit your experience. See why they match, what is missing, and what to check before applying."}</p>
+        <Link className="button white" href={account ? resumeCount ? "/recommended" : "/resumes" : "/register"}>{account ? resumeCount ? "Find my matches" : "Upload resume" : "Create workspace"} <ArrowRight size={17} /></Link>
       </div>
       <div className="hero-graphic pointer-events-none" aria-hidden="true"><div className="orbit outer" /><div className="orbit middle" /><div className="orbit inner" /><div className="orbit-center"><Radar size={53} strokeWidth={1.3} /></div><span className="point p1 pointer-events-none" /><span className="point p2" /><span className="point p3" /></div>
     </section>
     <div className="metrics">
-      {([[Target, "Matching jobs", "No active sources"], [ClipboardList, "Applications", "No submissions"], [FileText, "Master resumes", "Private document library"], [Network, "Connected portals", "Linked portal accounts"]] as const).map(([Icon, label, detail], index) => <article key={label} className="panel metric">
+      {([[Target, "Job shortlist", "Ranked with reasons and gaps"], [ClipboardList, "Applications", "Track your next steps"], [FileText, "Master resumes", "Private document library"], [Network, "Connected portals", "Linked portal accounts"]] as const).map(([Icon, label, detail], index) => <article key={label} className="panel metric">
         <span className={`tile-icon metric-icon tone-${index}`}><Icon size={19} /></span>
-        <p>{label}</p><strong>{index === 2 ? resumeCount : index === 3 ? linkedCount : 0}</strong><small>{detail}</small>
+        <p>{label}</p><strong>{index === 2 ? resumeCount : index === 3 ? linkedCount : <Link href={index === 0 ? "/recommended" : "/applications"}>{index === 0 ? "Explore" : "View"}</Link>}</strong><small>{detail}</small>
       </article>)}
     </div>
     <div className="overview-grid">
       <section className="panel lower-panel">
-        <div className="panel-heading"><div><h2>Job discoveries</h2><p>Keep track of jobs you want to revisit.</p></div><Link href="/discover" className="text-link">View jobs <ArrowRight size={15} /></Link></div>
-        <div className="empty"><span className="tile-icon"><Compass size={22} /></span><h3>Save LinkedIn jobs</h3><p>Add a posting to your private list in Discover Jobs.</p></div>
+        <div className="panel-heading"><div><h2>A focused search</h2><p>Start with your experience and the work you want.</p></div><Link href="/recommended" className="text-link">Find matches <ArrowRight size={15} /></Link></div>
+        <div className="empty"><span className="tile-icon"><Compass size={22} /></span><h3>Your experience → your preferences → your shortlist</h3><p>Upload a resume, set your target role, and compare opportunities with clear reasons and gaps.</p><Link href="/profile" className="text-link">Set job preferences <ArrowRight size={15} /></Link></div>
       </section>
       <section className="panel lower-panel">
         <div className="panel-heading"><div><h2>Recent activity</h2><p>Updates from your workspace.</p></div><Link href="/audit" className="text-link">Audit trail <ArrowRight size={15} /></Link></div>
@@ -130,16 +133,24 @@ export function Overview({ account, resumeCount, linkedCount, events, active }: 
   </>;
 }
 
-export function Portals({ signedIn, linked, setup, feedback, selected, composioReady, composioLinked, composioIdentity }: {
+export function Portals({ signedIn, linked, setup, feedSetup, indianApiReady, scraperReady, feedback, selected, composioReady, composioLinked, composioIdentity }: {
   composioReady: boolean;
   composioLinked: boolean;
   composioIdentity?: string;
   signedIn: boolean;
   linked: string[];
   setup: Record<string, boolean>;
+  feedSetup: Record<string, boolean>;
+  indianApiReady: boolean;
+  scraperReady: boolean;
   selected?: string;
   feedback: Feedback;
 }) {
+  if (externalIntegrationsPaused()) return <>
+    <Heading title="Job sources" detail="Only our Python scraper is active." />
+    <Notice {...feedback} />
+    <section className="panel form-panel"><h2>Python discovery and local matching</h2><p>IndianAPI, Scrapestack, LinkedIn integrations and other discovery connectors are paused. Saved connection settings are preserved.</p><Link className="button" href="/recommended">Find jobs with our scraper <ArrowRight size={16} /></Link></section>
+  </>;
   const current = connectors.find((portal) => portal.id === selected);
   return <>
     {current ? <Heading title={current.name} detail="Manage this portal connection in NextRole." action={<Link className="button secondary" href="/portals">All job portals</Link>} /> : <Heading title="Job Portals" detail="Link supported accounts and browse jobs directly on each portal." />}
@@ -156,6 +167,8 @@ export function Portals({ signedIn, linked, setup, feedback, selected, composioR
         </div>
       </>}
     </section>}
+    <section className="panel form-panel"><h2>IndianAPI job feed</h2><p>{indianApiReady ? "Provider key configured. Open your shortlist to see request status and relevant listings from the provider’s limited feed sample. This does not verify individual portal coverage." : "Provider key not configured."}</p><Link className="button secondary" href="/recommended">Open job shortlist <ArrowRight size={16} /></Link></section>
+    <section className="panel form-panel"><h2>Scrapestack job scraper</h2><p>{scraperReady ? "Key stored. Use Search with scraper in your shortlist to check public job-search pages. Request status will confirm whether the key and portal access work." : "Scrapestack key not configured."}</p><Link className="button secondary" href="/recommended">Open job shortlist <ArrowRight size={16} /></Link></section>
     <div className="portal-grid">{(current ? [current] : connectors).map((portal) => {
       const isLinked = linked.includes(portal.id);
       const supported = Object.hasOwn(setup, portal.id);
@@ -165,10 +178,11 @@ export function Portals({ signedIn, linked, setup, feedback, selected, composioR
       return <article key={portal.id} className="panel portal">
         <span className="portal-icon" style={{ backgroundColor: portal.color }}>{portal.initials}</span>
         <h2>{portal.name}</h2><span className="badge">{status}</span>
-        <dl><div><dt>Account linking</dt><dd>{supported ? "OAuth" : "Unavailable"}</dd></div><div><dt>Job search</dt><dd>On portal</dd></div><div><dt>Applications</dt><dd>On portal</dd></div></dl>
+        <dl><div><dt>Account linking</dt><dd>{supported ? "OAuth" : "Unavailable"}</dd></div><div><dt>Automatic job feed</dt><dd>{feedSetup[portal.id] ? "Configured · check shortlist for results" : "Not connected"}</dd></div><div><dt>Job search</dt><dd>On portal; import alerts into your shortlist</dd></div><div><dt>Applications</dt><dd>On portal</dd></div></dl>
         {current && supported && !ready && !isLinked && <p className="portal-note">Add the {portal.name} OAuth app credentials to enable account linking.</p>}
         {current && <p className="portal-note">{portal.id === "linkedin" ? "Search for LinkedIn jobs in Discover Jobs when authorized search access is configured." : "Automatic job sync requires a separate job discovery integration."}</p>}
         <div className="portal-actions">
+          <Link className="button secondary" href="/recommended">Search and import jobs <ArrowRight size={16} /></Link>
           {!current && portal.id === "linkedin" ? <Link className="button" href="/portals?portal=linkedin">Manage LinkedIn <ArrowRight size={16} /></Link> : <>
           {isLinked || ready ? signedIn ? <form method="post" action={`/api/portals/${portal.id}/${action}`}>
             <Button className={isLinked ? "button secondary" : "button"} type="submit">{isLinked ? "Unlink account" : "Connect account"}</Button>
@@ -189,7 +203,7 @@ export function ResumeStudio({ resumes, feedback }: { resumes: ResumeItem[]; fee
     <Heading title="Resume Studio" detail="Upload and download your read-only master resumes." action={<Link className="button secondary" href="/recommended">See recommended jobs</Link>} />
     <Notice {...feedback} />
     <section className="panel form-panel">
-      <span className="tile-icon"><UploadCloud size={22} /></span><h2>Upload a master resume</h2><p>PDF, DOCX or TXT. Up to 5 MB. Each upload fills available blank profile fields. With AI enabled, extracted resume text is sent to the configured AI provider for parsing.</p>
+      <span className="tile-icon"><UploadCloud size={22} /></span><h2>Upload a master resume</h2><p>PDF, DOCX or TXT. Up to 5 MB. Each upload fills available blank profile fields. AI parsing is paused while we focus on the Python scraper; text extraction runs locally.</p>
       <form action={`${api}/upload`} method="post" encType="multipart/form-data" className="upload-form">
         <label>Resume file<Input type="file" name="resume" accept=".pdf,.docx,.txt" required /></label>
         <Button className="button" type="submit">Save original <UploadCloud size={17} /></Button>
@@ -217,6 +231,7 @@ export function ProfilePage({ profile, account, feedback }: { profile: Profile; 
     <form action={`${api}/profile`} method="post" className="profile-form">
       {[["Personal information", 0, 8], ["Professional information", 8, 24], ["Job preferences", 24, 35]].map(([title, start, end]) => <section key={title} className="panel form-panel">
         <h2>{title}</h2>
+        {title === "Job preferences" && <p>Put your primary target title first. Separate titles, locations, and exclusions with commas. Your shortlist uses these preferences without changing the experience in your resume. Include currency and period for salary, and days for notice period.</p>}
         <div className="field-grid">{Object.entries(profileFields).slice(Number(start), Number(end)).map(([key, label]) =>
           <label key={key}>{label}<Input name={key} maxLength={2000} defaultValue={profile[key as Field] ?? (key === "name" ? account.name : key === "email" ? account.email : "")} /></label>)}</div>
       </section>)}
@@ -240,6 +255,11 @@ export function Automation({ active, feedback }: { active: boolean; feedback: Fe
 }
 
 export function DiscoverJobs({ signedIn, jobs, feedback, selectedJob, searchConfigured }: { signedIn: boolean; jobs: SavedJob[]; feedback: Feedback; selectedJob?: string; searchConfigured: boolean }) {
+  if (externalIntegrationsPaused()) return <>
+    <Heading title="Discover jobs" detail="Search with our Python scraper and match roles to your profile." />
+    <Notice {...feedback} />
+    <section className="panel form-panel"><p>Other job-search integrations are paused. Your saved jobs are preserved.</p><Link className="button" href="/recommended">Open my job shortlist <ArrowRight size={16} /></Link></section>
+  </>;
   return <>
     <Heading title="Discover Jobs" detail="Search for LinkedIn postings and save jobs to your workspace." />
     <Notice {...feedback} />
@@ -260,6 +280,7 @@ export function DiscoverJobs({ signedIn, jobs, feedback, selectedJob, searchConf
         <span className="small-icon"><BriefcaseBusiness size={17} /></span>
         <div className="resume-name"><strong>{job.title}</strong><small>{job.company} · LinkedIn</small></div>
         <div className="portal-actions">
+          <Link className="button secondary" href="/recommended">Search and import jobs <ArrowRight size={16} /></Link>
           <a className="button secondary compact" href={`https://www.linkedin.com/jobs/view/${job.sourceId}/`} target="_blank" rel="noreferrer">View posting <ArrowUpRight size={15} /></a>
           <form method="post" action={`${api}/track-job`}>
             <input type="hidden" name="sourceId" value={job.sourceId} />
@@ -284,7 +305,7 @@ const emptySections = {
 export function EmptySection({ path }: { path: keyof typeof emptySections }) {
   const [detail, title, explanation] = emptySections[path];
   return <>
-    <Heading title={navigation.find(([url]) => url === path)![1]} detail={detail} />
+    <Heading title={allNavigation.find(([url]) => url === path)![1]} detail={detail} />
     <section className="panel empty section-empty"><span className="tile-icon"><CircleHelp size={23} /></span><h2>{title}</h2><p>{explanation}</p>
     </section>
   </>;
@@ -296,24 +317,29 @@ export interface TrackedApplication {
   company: string;
   status: string;
   updatedAt: Date;
+  url?: string;
+  interviewLevel?: string;
 }
 
 export function ApplicationTracker({ applications, feedback }: { applications: TrackedApplication[]; feedback: Feedback }) {
   return <>
-    <Heading title="My Applications" detail="Manage preparation and track jobs requiring your action." />
+    <Heading title="Tracked Jobs" detail="Jobs you opened. What’s the current status? Update it here as you progress." />
     <Notice {...feedback} />
     <section className="panel form-panel">
-      {applications.length ? <ul className="activity">{applications.map((application) => <li key={application.sourceId}>
-        <div className="resume-name"><strong>{application.title}</strong><small>{application.company} · {application.status} · {clock.format(application.updatedAt)}</small></div>
-        <a className="button secondary compact" target="_blank" rel="noreferrer" href={`https://www.linkedin.com/jobs/view/${application.sourceId}/`}>Open application</a>
-        {application.status !== "Applied" && <form className="upload-form" method="post" action={`${api}/application-status`}>
+      {applications.length ? <ul className="tracked-job-list">{applications.map(application => <li key={application.sourceId} className="job-board-card">
+        <h2>{application.title}</h2><p>{application.company} · {application.status}{application.interviewLevel ? ` · ${application.interviewLevel}` : ""}</p>
+        <small>Updated {clock.format(application.updatedAt)}</small>
+        <form className="stack" method="post" action={`${api}/application-status`}>
           <input type="hidden" name="sourceId" value={application.sourceId} />
-          <label>Status<NativeSelect name="status" defaultValue={application.status}>
-            {["Requires User Action", "Viewed Only", "Preparing Application", "Withdrawn"].map(status => <option key={status}>{status}</option>)}
+          <label>Current status<NativeSelect name="status" defaultValue={trackingStatuses.includes(application.status as typeof trackingStatuses[number]) ? application.status : "Opened"}>
+            {trackingStatuses.map(status => <option key={status}>{status}</option>)}
           </NativeSelect></label>
-          <Button className="button secondary compact" type="submit">Update</Button>
-        </form>}
-      </li>)}</ul> : <p>Add a saved job from Discover Jobs to start tracking an application.</p>}
+          <label>Interview round / level (required for “In interview”)<Input name="interviewLevel" defaultValue={application.interviewLevel || ""} maxLength={80} placeholder="Round 1, technical round, final round…" /></label>
+          <Button className="button" type="submit">Save status</Button>
+        </form>
+        <div className="upload-form"><a className="button secondary compact" target="_blank" rel="noreferrer" href={application.url || `https://www.linkedin.com/jobs/view/${application.sourceId}/`}>Open job ↗</a>
+        <form method="post" action={`${api}/remove-tracking`}><input type="hidden" name="sourceId" value={application.sourceId} /><Button className="button secondary compact" type="submit">Not interested · Remove from tracking</Button></form></div>
+      </li>)}</ul> : <p>No tracked jobs yet. Click “View job” in <Link href="/recommended">My Job Shortlist</Link> to start.</p>}
     </section>
   </>;
 }

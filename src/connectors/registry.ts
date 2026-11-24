@@ -25,5 +25,6 @@ export const connectors: readonly PortalConnector[] = [
   { id: "naukri", name: "Naukri", initials: "N", color: "#275df5", url: "https://www.naukri.com/", capabilities: externalPortal },
   { id: "indeed", name: "Indeed", initials: "i", color: "#2557a7", url: "https://in.indeed.com/", capabilities: oauthPortal },
   { id: "glassdoor", name: "Glassdoor", initials: "G", color: "#078550", url: "https://www.glassdoor.co.in/Job/", capabilities: externalPortal },
+  { id: "foundit", name: "Foundit (formerly Monster India)", initials: "f", color: "#5c33a0", url: "https://www.foundit.in/", capabilities: externalPortal },
   { id: "monster", name: "Monster Jobs", initials: "M", color: "#5c33a0", url: "https://www.monster.com/", capabilities: externalPortal },
 ];

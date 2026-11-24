@@ -1,3 +1,4 @@
+import { externalIntegrationsPaused } from "@/services/integration-mode";
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { currentAccount, limit } from "../../../../../services/accounts";
@@ -13,6 +14,7 @@ function result(message: string, success = false) {
 }
 
 export async function POST(request: NextRequest, context: Context) {
+  if (externalIntegrationsPaused()) return result("Composio is paused. Use My Job Shortlist for Python search.");
   const { action } = await context.params;
   if (!["connect", "disconnect", "profile"].includes(action)) return new Response(null, { status: 404 });
   const origin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : request.nextUrl.origin;
@@ -57,6 +59,7 @@ export async function POST(request: NextRequest, context: Context) {
 }
 
 export async function GET(request: NextRequest, context: Context) {
+  if (externalIntegrationsPaused()) return result("Composio is paused. Use My Job Shortlist for Python search.");
   if ((await context.params).action !== "callback") return new Response(null, { status: 404 });
   const uri = request.nextUrl.searchParams.get("session_uri");
   if (!uri || uri.length > 4096 || !composioLinkedInConfigured()) return result("Start a new LinkedIn connection.");

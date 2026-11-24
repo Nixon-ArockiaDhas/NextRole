@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { trackedJobInput, trackingUpdate, trackingId } from "@/services/tracking-schema";
+import { portalCaptureSchema } from "@/services/portal-capture-schema";
+import { importPortalCaptures } from "@/services/portal-captures";
 import { importJobAlert, MAX_ALERT_BYTES } from "../../../../services/job-alerts";
 import { reviewProfile } from "../../../../services/profile-review";
 import { saveLinkedInJob, removeLinkedInJob } from "../../../../services/saved-jobs";
@@ -38,11 +42,11 @@ export async function POST(request: NextRequest, context: Context) {
   const allowedOrigin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : request.nextUrl.origin;
   if (extra || !action) return new Response(null, { status: 404 });
   if (request.headers.get("origin") !== allowedOrigin) return new Response("Request origin is not allowed.", { status: 403 });
-  const paths: Record<string, string> = { login: "/login", register: "/register", forgot: "/forgot", reset: "/reset", logout: "/settings", profile: "/profile", upload: "/resumes", "fill-profile": "/resumes", "review-profile": "/resumes", "delete-resume": "/resumes", automation: "/automation", "save-job": "/discover", "remove-job": "/discover", "import-job-alert": "/recommended", "track-job": "/applications", "application-status": "/applications" };
+  const paths: Record<string, string> = { login: "/login", register: "/register", forgot: "/forgot", reset: "/reset", logout: "/settings", profile: "/profile", upload: "/resumes", "fill-profile": "/resumes", "review-profile": "/resumes", "delete-resume": "/resumes", automation: "/automation", "save-job": "/discover", "remove-job": "/discover", "import-job-alert": "/recommended", "import-portal-jobs": "/recommended", "view-job": "/recommended", "remove-tracking": "/applications", "track-job": "/applications", "application-status": "/applications" };
   if (!Object.hasOwn(paths, action)) return new Response(null, { status: 404 });
   let path = paths[action];
   const size = Number(request.headers.get("content-length"));
-  if (!Number.isFinite(size) || size <= 0 || size > (action === "upload" ? 5_350_000 : action === "import-job-alert" ? MAX_ALERT_BYTES + 4096 : 80_000)) {
+  if (!Number.isFinite(size) || size <= 0 || size > (action === "upload" ? 5_350_000 : action === "import-job-alert" ? MAX_ALERT_BYTES + 4096 : action === "import-portal-jobs" ? 250_000 : 80_000)) {
     return feedback(path, "The request exceeds the allowed size.", "error");
   }
 
@@ -98,6 +102,14 @@ export async function POST(request: NextRequest, context: Context) {
       }[status];
       return feedback(path, message, "success");
     }
+    if (action === "import-portal-jobs") {
+      let data: unknown;
+      try { data = JSON.parse(String(form.get("jobs") ?? "")); } catch { return feedback(path, "Captured jobs could not be read.", "error"); }
+      const parsed = portalCaptureSchema.safeParse(data);
+      if (!parsed.success) return feedback(path, "Check job titles, locations and direct posting links before importing.", "error");
+      const count = await importPortalCaptures(userId, parsed.data);
+      return feedback(path, `Imported ${count} portal jobs from your browser. Chennai listings will be matched to your profile.`, "success");
+    }
     if (action === "import-job-alert") {
       const file = form.get("emailFile");
       const text = form.get("emailText");
@@ -152,6 +164,25 @@ export async function POST(request: NextRequest, context: Context) {
       return feedback(path, result.filled ? `Filled ${result.filled} profile fields.` : "Your profile already has values for the extracted fields.", "success");
     }
     const { client, db } = await database();
+    if (action === "view-job") {
+      const input = trackedJobInput.safeParse(Object.fromEntries(form));
+      if (!input.success) return feedback(path, "This job link cannot be tracked.", "error");
+      const { title, company, url } = input.data;
+      const canonical = new URL(url); canonical.hash = "";
+      for (const key of [...canonical.searchParams.keys()]) if (key !== "jk") canonical.searchParams.delete(key);
+      const sourceId = createHash("sha256").update(canonical.href).digest("hex");
+      await db.collection("applications").updateOne({ userId, sourceId }, {
+        $setOnInsert: { title, company, url: canonical.href, status: "Opened", interviewLevel: "", createdAt: new Date(), updatedAt: new Date() },
+        $set: { lastViewedAt: new Date(), removed: false },
+      }, { upsert: true });
+      return new Response(null, { status: 303, headers: { Location: canonical.href, ...privateHeaders } });
+    }
+    if (action === "remove-tracking") {
+      const id = trackingId.safeParse(form.get("sourceId"));
+      if (!id.success) return feedback(path, "Invalid tracked job.", "error");
+      await db.collection("applications").updateOne({ userId, sourceId: id.data }, { $set: { removed: true, updatedAt: new Date() } });
+      return feedback(path, "Job removed from tracking.", "success");
+    }
     if (action === "track-job") {
       const sourceId = z.string().regex(/^\d{1,20}$/).safeParse(form.get("sourceId"));
       if (!sourceId.success) return feedback(path, "Select a saved job.", "error");
@@ -169,20 +200,17 @@ export async function POST(request: NextRequest, context: Context) {
       return feedback(path, "Job added to your application tracker.", "success");
     }
     if (action === "application-status") {
-      const input = z.object({
-        sourceId: z.string().regex(/^\d{1,20}$/),
-        status: z.enum(["Requires User Action", "Viewed Only", "Preparing Application", "Withdrawn"]),
-      }).safeParse(Object.fromEntries(form));
-      if (!input.success) return feedback(path, "Choose a valid status.", "error");
+      const input = trackingUpdate.safeParse(Object.fromEntries(form));
+      if (!input.success) return feedback(path, "Choose a status and enter the interview round when in interview.", "error");
       await client.withSession((session) => session.withTransaction(async () => {
         const previous = await db.collection("applications").findOneAndUpdate(
-          { userId, sourceId: input.data.sourceId, status: { $ne: "Applied" } },
-          { $set: { status: input.data.status, updatedAt: new Date() } }, { session },
+          { userId, sourceId: input.data.sourceId, removed: { $ne: true } },
+          { $set: { status: input.data.status, interviewLevel: input.data.status === "In interview" ? input.data.interviewLevel : "", updatedAt: new Date() } }, { session },
         );
         if (!previous) throw new Error("Application missing or confirmed");
         await db.collection("applicationEvents").insertOne({
           userId, sourceId: input.data.sourceId, previousStatus: previous.status,
-          status: input.data.status, at: new Date(), actor: "USER",
+          status: input.data.status, interviewLevel: input.data.interviewLevel, at: new Date(), actor: "USER",
         }, { session });
         await audit(userId, "Application status updated", input.data.sourceId, "USER", session, {
           previousStatus: previous.status, status: input.data.status,
@@ -218,6 +246,12 @@ export async function POST(request: NextRequest, context: Context) {
       return feedback(path, "An account already uses this email. Sign in or request a reset.", "error");
     }
     console.error("NextRole operation failed", { action, type: error instanceof Error ? error.name : "unknown" });
-    return feedback(paths[action], "Workspace storage or a required service is unavailable. Try again shortly.", "error");
+    const type = error instanceof Error ? error.name : "";
+    const message = ["MongoServerSelectionError", "MongoNetworkError", "MongoNetworkTimeoutError"].includes(type)
+      ? "Cannot connect to workspace storage. Check MongoDB Atlas network access and cluster availability, then retry."
+      : error instanceof MongoServerError && error.code === 18
+        ? "Workspace storage rejected its database credentials. Check the database connection settings."
+        : "Workspace storage or a required service is unavailable. Try again shortly.";
+    return feedback(path, message, "error");
   }
 }

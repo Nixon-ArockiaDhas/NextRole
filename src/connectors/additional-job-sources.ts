@@ -1,3 +1,6 @@
+import { scrapeJobSearch, scrapestackConfigured } from "./scrapestack-jobs";
+import { portalSearchLinks } from "./portal-search-links";
+import { searchIndianApiJobs } from "./indianapi-jobs";
 import { z } from "zod";
 import { publicLinkedInEnabled, searchPublicLinkedInJobs } from "./linkedin-public-jobs";
 import { postingDetails } from "./greenhouse-jobs";
@@ -9,6 +12,7 @@ const portals = {
   indeed: "Indeed",
   glassdoor: "Glassdoor",
   monster: "Monster Jobs",
+  foundit: "Foundit",
 };
 const posting = z.object({
   id: z.string().regex(/^\d+$/),
@@ -49,8 +53,8 @@ async function employerJobs(board: string, company: string, role: string, locati
   }));
 }
 
-export async function searchAdditionalSources(role: string, location: string) {
-  const [boards, portalResults] = await Promise.all([
+export async function searchAdditionalSources(role: string, location: string, skills = "", scraper?: { enabled: boolean; reserve: () => Promise<boolean> }) {
+  const [boards, portalResults, indianApi, scraperResults] = await Promise.all([
     Promise.all(employers.map(async ([board, company]) => {
       try {
         const jobs = await employerJobs(board, company, role, location);
@@ -73,7 +77,7 @@ export async function searchAdditionalSources(role: string, location: string) {
           return { portal, configured: true, status, jobs: [] };
         }
       }
-      if (!endpoint) return { portal, configured: false, status: "Search setup required", jobs: [] };
+      if (!endpoint) return { portal, configured: false, status: "Automatic feed not connected", jobs: [] };
       try {
         const url = new URL(endpoint);
         if (url.protocol !== "https:" || url.username || url.password) throw new Error("HTTPS feed required");
@@ -90,6 +94,10 @@ export async function searchAdditionalSources(role: string, location: string) {
         return { portal, configured: true, status: "Search temporarily unavailable", jobs: [] };
       }
     })),
+    searchIndianApiJobs(role, skills),
+    scraper?.enabled ? Promise.all(portalSearchLinks(role, location).map(target => scrapeJobSearch(target, scraper.reserve))) : Promise.resolve([]),
   ]);
-  return { boards, portalResults, jobs: [...boards.flatMap(board => board.jobs), ...portalResults.flatMap(portal => portal.jobs)] };
+  const providerJobs = indianApi.jobs.map(job => ({ ...normalize("IndianAPI", job), minimumYears: job.minimumYears ?? postingDetails(job.description).minimumYears }));
+  const scraperJobs = scraperResults.flatMap(source => source.jobs.map(job => normalize(`${portalSearchLinks(role, location).find(target => target.id === source.portal)?.name ?? source.portal} · Scrapestack`, job)));
+  return { boards, portalResults, scraperResults, providerResults: [{ provider: indianApi.provider, configured: indianApi.configured, status: indianApi.status }, { provider: "Scrapestack", configured: scrapestackConfigured(), status: scraper?.enabled ? `${scraperJobs.length} extracted listings; see individual portal status below` : "Use Search with scraper to retrieve public search pages" }], jobs: [...boards.flatMap(board => board.jobs), ...portalResults.flatMap(portal => portal.jobs), ...providerJobs, ...scraperJobs] };
 }

@@ -14,17 +14,19 @@ export function JobMatch({ action }: { action: (previous: MatchState) => Promise
   return <section className="job-match" aria-label="Resume match analysis">
     <form action={submit}>
       <Button type="submit" variant="outline" disabled={pending}>
-        <Sparkles aria-hidden="true" />{pending ? "Analyzing…" : analysis ? "Analyze again" : "Analyze resume match"}
+        <Sparkles aria-hidden="true" />{pending ? "Analyzing…" : analysis ? "Analyze again" : "Get deeper fit review"}
       </Button>
     </form>
-    {pending && <div role="status"><p>Comparing the job description with your resume using NVIDIA.</p><Progress value={null} aria-label="Analysis in progress" /></div>}
+    {pending && <div role="status"><p>Reviewing the job against your resume and preferences.</p><Progress value={null} aria-label="Analysis in progress" /></div>}
     {state.error && <p role="alert">{state.error}</p>}
     {analysis && <div className="job-match-result" aria-live="polite">
-      <div className="job-match-heading"><strong>Resume match</strong><Badge>{analysis.score}%</Badge></div>
-      <Slider min={10} max={100} value={[analysis.score]} disabled aria-hidden="true" />
-      <p>{analysis.summary}</p>
+      <div className="job-match-heading"><strong>{analysis.priority}</strong><Badge>{analysis.score}% evidence coverage</Badge></div>
+      <Slider min={0} max={100} value={[analysis.score]} disabled aria-hidden="true" />
+      <p>{analysis.summary}</p><small>This AI review may miss context. Evidence coverage is not your chance of getting an interview.</small>
       {analysis.strengths.length > 0 && <div><strong>Matching evidence</strong><ul>{analysis.strengths.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
       {analysis.gaps.length > 0 && <div><strong>Gaps to review</strong><ul>{analysis.gaps.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+      {analysis.unknowns.length > 0 && <div><strong>Still to verify</strong><ul>{analysis.unknowns.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+      {analysis.nextSteps.length > 0 && <div><strong>Prepare your application</strong><ul>{analysis.nextSteps.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
     </div>}
   </section>;
 }

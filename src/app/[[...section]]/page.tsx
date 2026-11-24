@@ -1,3 +1,5 @@
+import { scrapestackConfigured } from "../../connectors/scrapestack-jobs";
+import { indianApiConfigured } from "../../connectors/indianapi-jobs";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { RecommendedJobs } from "../../components/recommended-jobs";
@@ -13,7 +15,7 @@ import { connectors } from "../../connectors/registry";
 import { identityProvider } from "../../connectors/identity";
 import type { Profile } from "../../services/resumes";
 import {
-  ApplicationTracker, type TrackedApplication, Activity, Auth, Automation, DiscoverJobs, EmptySection, Heading, navigation, Notice, Overview, Portals,
+  ApplicationTracker, type TrackedApplication, Activity, Auth, Automation, DiscoverJobs, EmptySection, Heading, allNavigation, Notice, Overview, Portals,
   ProfilePage, ResumeStudio, Shell, type AuditItem, type ResumeItem,
 } from "../../components/workspace";
 
@@ -34,7 +36,7 @@ export default async function Workspace({ params, searchParams }: {
   if (section.length === 1 && (mode === "login" || mode === "register" || mode === "forgot" || mode === "reset")) {
     return <Auth mode={mode} token={typeof query.token === "string" ? query.token : undefined} feedback={feedback} />;
   }
-  if (!navigation.some(([url]) => url === path)) notFound();
+  if (!allNavigation.some(([url]) => url === path)) notFound();
 
   let account;
   try {
@@ -73,7 +75,7 @@ export default async function Workspace({ params, searchParams }: {
         .sort({ uploadedAt: -1 }).toArray();
     }
     if (path === "/applications") {
-      applications = await db.collection<TrackedApplication>("applications").find(scope).sort({ updatedAt: -1 }).toArray();
+      applications = await db.collection<TrackedApplication>("applications").find({ ...scope, removed: { $ne: true } }).sort({ updatedAt: -1 }).toArray();
     }
     if (path === "/discover") {
       savedJobs = await db.collection<SavedJob>("savedLinkedInJobs").find(scope).sort({ savedAt: -1 }).toArray();
@@ -83,7 +85,7 @@ export default async function Workspace({ params, searchParams }: {
         .find(scope).sort({ uploadedAt: -1 }).project<{ text: string; extracted?: Profile }>({ text: 1, extracted: 1 }).limit(1).next();
       if (latestResume) candidateResume = { ...profileFromResumeText(latestResume.text ?? ""), ...latestResume.extracted };
     }
-    if (path === "/profile") profile = (await db.collection<{ fields: Profile }>("userProfiles").findOne(scope))?.fields ?? {};
+    if (path === "/profile" || path === "/recommended") profile = (await db.collection<{ fields: Profile }>("userProfiles").findOne(scope))?.fields ?? {};
     if (path === "/" || path === "/automation") active = (await db.collection<{ active: boolean }>("userPreferences").findOne(scope))?.active ?? false;
   }
 
@@ -99,7 +101,8 @@ export default async function Workspace({ params, searchParams }: {
       const connection = composioReady && account
         ? await (await database()).db.collection<{ _id: string; identity?: string }>("composioLinkedInConnections").findOne({ _id: account._id }, { projection: { identity: 1 } })
         : null;
-      content = <Portals composioReady={composioReady} composioLinked={Boolean(connection)} composioIdentity={connection?.identity} signedIn={Boolean(account)} linked={linked} setup={setup} feedback={feedback} selected={typeof query.portal === "string" ? query.portal : undefined} />;
+      const feedSetup = Object.fromEntries(connectors.map(({ id }) => [id, Boolean(process.env[`${id.toUpperCase()}_JOBS_FEED_URL`]?.trim())]));
+      content = <Portals scraperReady={scrapestackConfigured()} indianApiReady={indianApiConfigured()} feedSetup={feedSetup} composioReady={composioReady} composioLinked={Boolean(connection)} composioIdentity={connection?.identity} signedIn={Boolean(account)} linked={linked} setup={setup} feedback={feedback} selected={typeof query.portal === "string" ? query.portal : undefined} />;
       break;
     }
     case "/resumes": content = <ResumeStudio resumes={resumes} feedback={feedback} />; break;
@@ -126,7 +129,7 @@ export default async function Workspace({ params, searchParams }: {
     </>; break;
     case "/discover": content = <DiscoverJobs signedIn={Boolean(account)} jobs={savedJobs} feedback={feedback} searchConfigured={linkedInSearchConfigured()} selectedJob={typeof query.job === "string" && /^\d{1,20}$/.test(query.job) ? query.job : undefined} />; break;
     case "/applications": content = <ApplicationTracker applications={applications} feedback={feedback} />; break;
-    case "/recommended": content = <RecommendedJobs resume={candidateResume} query={query} userId={account!._id} feedback={feedback} />; break;
+    case "/recommended": content = <RecommendedJobs resume={candidateResume} preferences={profile} query={query} userId={account!._id} feedback={feedback} />; break;
     case "/cover-letters":
     case "/notifications": content = <EmptySection path={path} />; break;
     default: notFound();

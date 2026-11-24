@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 const geist = Geist({subsets:['latin'],variable:'--font-sans'});
 
 export const metadata: Metadata = {
-  title: "NextRole | Job search workspace",
-  description: "Manage your job search, professional profile and resume library.",
+  title: "NextRole | Find your next fit",
+  description: "Find jobs that fit your experience, understand gaps, and prioritise applications with clear evidence.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

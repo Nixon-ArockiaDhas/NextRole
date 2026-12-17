@@ -31,25 +31,50 @@ export async function ollamaRequest(
   timeout = 90000,
 ) {
   const config = ollamaConfig();
-  const response = await fetch(config.origin + endpoint, {
-    method: payload ? "POST" : "GET",
-    redirect: "error",
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Engine-Key": config.key,
-      ...(config.hfToken ? { Authorization: "Bearer " + config.hfToken } : {}),
-    },
-    signal: AbortSignal.timeout(timeout),
-    ...(payload ? { body: JSON.stringify(payload) } : {}),
-  });
-  if (!response.ok)
-    throw new Error(
-      response.status === 503
-        ? "AI engine is warming up or busy. Try again shortly."
-        : "Remote AI request failed (" + response.status + ").",
-    );
-  return response.json();
+  const deadline = Date.now() + timeout;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(config.origin + endpoint, {
+        method: payload ? "POST" : "GET",
+        redirect: "error",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Engine-Key": config.key,
+          ...(config.hfToken
+            ? { Authorization: "Bearer " + config.hfToken }
+            : {}),
+        },
+        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+        ...(payload ? { body: JSON.stringify(payload) } : {}),
+      });
+    } catch {
+      if (attempt === 2 || deadline - Date.now() < 1500)
+        throw new Error(
+          "The Qwen engine could not be reached within the time limit.",
+        );
+      await new Promise((resolve) => setTimeout(resolve, 750 * (attempt + 1)));
+      continue;
+    }
+    if (
+      response.status === 503 &&
+      attempt < 2 &&
+      deadline - Date.now() > 2000
+    ) {
+      await response.body?.cancel();
+      await new Promise((resolve) => setTimeout(resolve, 750 * (attempt + 1)));
+      continue;
+    }
+    if (!response.ok)
+      throw new Error(
+        response.status === 503
+          ? "AI engine is warming up or busy. Try again shortly."
+          : "Remote AI request failed (" + response.status + ").",
+      );
+    return response.json();
+  }
+  throw new Error("The Qwen engine did not return a response.");
 }
 
 export async function ollamaJson(
@@ -123,4 +148,36 @@ export function cosineSimilarity(a: number[], b: number[]) {
     bb += b[i] * b[i];
   }
   return aa && bb ? Math.max(-1, Math.min(1, dot / Math.sqrt(aa * bb))) : 0;
+}
+
+export async function engineStatus() {
+  const expected = [
+    process.env.AI_PRIMARY_MODEL || "qwen2.5vl:7b",
+    process.env.AI_EMBEDDING_MODEL || "mxbai-embed-large",
+  ];
+  if (!process.env.OLLAMA_BASE_URL || !process.env.AI_ENGINE_TOKEN)
+    return {
+      state: "not-configured",
+      models: expected.map((name) => ({ name, available: false })),
+    };
+  try {
+    const result = await ollamaRequest("/api/tags", undefined, 8000);
+    const models = z
+      .object({ models: z.array(z.object({ name: z.string() })) })
+      .parse(result).models;
+    return {
+      state: "connected",
+      models: expected.map((name) => ({
+        name,
+        available: models.some(
+          (item) => item.name === name || item.name === name + ":latest",
+        ),
+      })),
+    };
+  } catch {
+    return {
+      state: "unavailable-or-warming",
+      models: expected.map((name) => ({ name, available: false })),
+    };
+  }
 }

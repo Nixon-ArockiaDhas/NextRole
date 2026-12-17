@@ -40,6 +40,19 @@ const mock = https.createServer(
     assert.equal(req.headers["x-engine-key"], secret);
     active++;
     maxActive = Math.max(maxActive, active);
+    if (req.url === "/api/tags") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(
+        JSON.stringify({
+          models: [
+            { name: "qwen2.5vl:7b" },
+            { name: "mxbai-embed-large:latest" },
+          ],
+        }),
+      );
+      active--;
+      return;
+    }
     let body = "";
     for await (const data of req) body += data;
     const input = JSON.parse(body);
@@ -146,10 +159,38 @@ async function run() {
     }
     throw new Error("Task timeout");
   };
+  await post(
+    "upload",
+    {
+      resume: new File(
+        [Buffer.from("89504e470d0a1a0a0000", "hex")],
+        "image-resume.png",
+        { type: "image/png" },
+      ),
+    },
+    cookie,
+  );
   const profile = await db
     .collection("aiTasks")
     .findOne({ userId: user._id, kind: "profile" });
   assert.equal((await wait(profile._id)).state, "completed");
+  const imageTask = await db
+    .collection("aiTasks")
+    .findOne({
+      userId: user._id,
+      kind: "profile",
+      resumeId: { $ne: master._id },
+    });
+  assert.equal((await wait(imageTask._id)).state, "completed");
+  const imageResume = await db
+    .collection("masterResumes")
+    .findOne({ _id: imageTask.resumeId });
+  assert.equal(imageResume.parseStatus, "parsed");
+  assert.ok(imageResume.text.includes("Figma"));
+  const health = await fetch(origin + "/api/ai/status", {
+    headers: { cookie },
+  });
+  assert.equal(health.status, 200);
   const sourceId = "a".repeat(64);
   await db.collection("applications").insertOne({
     userId: user._id,

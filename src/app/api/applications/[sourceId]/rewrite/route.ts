@@ -44,6 +44,7 @@ export async function POST(
     return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
   }
 
+  if(parsedBody.mode === "cloud-ai" && !resumeAiConfig().key)return NextResponse.json({error:"The Qwen cloud engine is not connected yet."},{status:503});
   const { client, db } = await database();
   const userId = account._id;
 

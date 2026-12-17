@@ -61,3 +61,25 @@ test('embedding cache is private per user and invalidates when candidate text ch
   await semanticScores(db,'user-one','Research skills',jobs);assert.equal(calls,3);
  } finally {global.fetch=originalFetch;process.env=saved}
 });
+
+
+test('NVIDIA credentials cannot activate an alternate cloud provider',async()=>{
+ const {aiConfiguration}=await import('../src/services/ai/config.ts');
+ const saved={...process.env};
+ try{
+  process.env.AI_PROVIDER='nvidia';process.env.NVIDIA_API_KEY='synthetic-disallowed-provider-key';
+  delete process.env.OLLAMA_BASE_URL;delete process.env.AI_ENGINE_TOKEN;
+  const config=aiConfiguration();assert.equal(config.provider,'ollama');assert.equal(config.key,undefined);
+ }finally{process.env=saved}
+});
+
+test('status reports missing configuration without pretending models are available',async()=>{
+ const {engineStatus}=await import('../src/services/ai/ollama.ts');
+ const saved={...process.env};
+ try{
+  delete process.env.OLLAMA_BASE_URL;delete process.env.AI_ENGINE_TOKEN;
+  const result=await engineStatus();assert.equal(result.state,'not-configured');
+  assert.deepEqual(result.models.map(m=>m.name),['qwen2.5vl:7b','mxbai-embed-large']);
+  assert.ok(result.models.every(m=>!m.available));
+ }finally{process.env=saved}
+});

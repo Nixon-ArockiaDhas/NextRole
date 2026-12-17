@@ -2,9 +2,11 @@
 import { useState } from "react";
 import { notify } from "./snackbar";
 export function JobAiTools({
+  available,
   sourceId,
   initial,
 }: {
+  available: boolean;
   sourceId: string;
   initial: {
     aiCoverLetter?: string;
@@ -72,6 +74,12 @@ export function JobAiTools({
   return (
     <section className="panel form-panel stack">
       <h2>AI application assistance</h2>
+      {!available && (
+        <p>
+          The Qwen engine is not connected yet. These tools will become
+          available after hosting is configured.
+        </p>
+      )}
       <p>
         These actions send your resume and job details to your private Qwen
         engine. Screenshot analysis also sends the selected image. Review
@@ -80,14 +88,14 @@ export function JobAiTools({
       <div className="inbox-actions">
         <button
           className="button secondary"
-          disabled={busy}
+          disabled={busy || !available}
           onClick={() => generate("analysis")}
         >
           Analyze job fit
         </button>
         <button
           className="button secondary"
-          disabled={busy}
+          disabled={busy || !available}
           onClick={() => generate("cover-letter")}
         >
           Draft cover letter
@@ -103,7 +111,7 @@ export function JobAiTools({
       </label>
       <button
         className="button secondary"
-        disabled={busy}
+        disabled={busy || !available}
         onClick={() => generate("screenshot")}
       >
         {busy ? "Processing…" : "Read screenshot"}

@@ -8,14 +8,14 @@ The deployable engine and configuration are in [deploy/job-ai-engine](deploy/job
 It supports Qwen2.5-VL 7B chat and mxbai-embed-large embeddings over authenticated
 REST calls. Resume analysis and explicit Cloud AI rewrites use account-scoped
 background tasks with a shared engine lease. Settings shows recent task outcomes.
-The current hosted provider stays active until a new engine is configured and tested.
-No Hugging Face resource or paid plan has been purchased.
+Qwen is the only cloud provider. Cloud inference stays disabled until its host is connected.
+No Hugging Face resource or paid plan has been purchased. The signed-in account blocks Docker creation until paid-plan eligibility or an approved grant is available.
 
 ## Vercel deployment
 
 Configure production with a dedicated MongoDB Atlas database user, `MONGODB_URI`, `CRON_SECRET` and a separate `SIGNUP_CODE`. Give only the invitation code to new members. Existing members can still sign in by email. New accounts use unique lowercase usernames and email addresses. Passwords are bcrypt hashes.
 
-The daily job at 02:00 UTC scans accounts in batches of three. Matching records expire after seven days and are checked against current preferences when displayed. Application records remain separate. Set `NVIDIA_API_KEY` to enable hosted tailoring when saving a match. This sends extracted resume text, profile fields and job details to the provider. Keyword tailoring is the fallback.
+The daily job at 02:00 UTC scans accounts in batches of three. Matching records expire after seven days and are checked against current preferences when displayed. Application records remain separate. Configure the remote Qwen host to enable cloud tailoring. This sends extracted resume text, profile fields and job details to the provider. Keyword tailoring is the fallback.
 
 Original files are stored as Base64 with their account ID, alongside extracted text for search. Base64 is an encoding and provides no confidentiality. Protect database access and use owner-scoped routes for downloads. Older BSON resume files and text-only letters remain readable. Saving an edited cover letter without an upload replaces its original with a UTF-8 TXT file.
 
@@ -71,11 +71,12 @@ For a deployment with authorized LinkedIn job-search access, configure `LINKEDIN
 
 Signed-in members search in Discover Jobs through `POST /api/portals/linkedin/search` with JSON fields `keywords` and optional `location`. Set `APP_URL` to the deployment's exact public origin. NextRole shares the application's provider authorization, keeps credentials on the server, rate limits each user and the deployment, and keeps a member's saved jobs private. Account identity linking uses separate configuration. The search connector does not retrieve personal recommendations or saved jobs from LinkedIn.
 
-## NVIDIA resume parsing
+## Qwen resume parsing
 
-Set AI_PROVIDER=nvidia and NVIDIA_API_KEY in the server environment. NVIDIA_MODEL defaults to meta/llama-3.3-70b-instruct and can be changed to a compatible model. Restart NextRole after configuration. The key stays on the server. Uploaded resume text is sent to NVIDIA for extraction; output is validated against profile field names and value limits before use. Empty profile fields are filled automatically. Existing values can be replaced through Review details. Use Fill profile on an older upload to run extraction again with the currently configured provider.
-
-Live NVIDIA verification requires a valid API key and model access. Basic text extraction continues when AI is unconfigured.
+Configure the remote Qwen host using the engine deployment guide. Uploading a
+resume queues extraction. Original documents remain available while processing.
+Existing profile fields are preserved. Cloud inference is disabled until a host
+and gateway secret are configured.
 
 ## LinkedIn MCP transport
 
@@ -93,7 +94,7 @@ Open Manage LinkedIn under Job Portals, then choose Connect with Composio. After
 
 Recommended Jobs searches public SmartRecruiters postings from Freshworks, Bosch, and Sutherland alongside the Greenhouse employer boards. The SmartRecruiters search uses up to 100 postings per employer per search. Results are labeled with their source.
 
-For an authorized external feed, set the portal’s `*_JOBS_FEED_URL` and optional `*_JOBS_FEED_TOKEN` from .env.example. NextRole sends GET requests with keywords and optional location query parameters and expects an object with a jobs array. Each job has string fields `id`, `title`, `company`, `location`, and `url`, with an optional `description`. Return up to 500 jobs per request. Include the description to enable NVIDIA resume matching. The endpoint and posting links use HTTPS. Configure only gateways that are authorized to supply listings. Recommended Jobs uses the configured LinkedIn feed when present. Otherwise it uses the existing LinkedIn search connector.
+For an authorized external feed, set the portal’s `*_JOBS_FEED_URL` and optional `*_JOBS_FEED_TOKEN` from .env.example. NextRole sends GET requests with keywords and optional location query parameters and expects an object with a jobs array. Each job has string fields `id`, `title`, `company`, `location`, and `url`, with an optional `description`. Return up to 500 jobs per request. Include the description to enable Qwen resume matching. The endpoint and posting links use HTTPS. Configure only gateways that are authorized to supply listings. Recommended Jobs uses the configured LinkedIn feed when present. Otherwise it uses the existing LinkedIn search connector.
 
 ### Local public LinkedIn experiment
 
@@ -111,7 +112,7 @@ Every discovered job receives a local, deterministic review priority, strengths,
 
 Experience informs ranking without silently hiding stretch roles. Search filters remain explicit and temporary; strict salary, visa, and workplace filters can exclude unknown values. Location/work arrangement preferences inform explanations; free-text salary expectations and notice periods are displayed for verification rather than treated as satisfied requirements. Summary counts reflect the current search filters before the priority filter.
 
-The optional NVIDIA deep review compares the original resume with the job description and saved target/location/work/salary/notice preferences, returning evidence coverage, priority, unknowns, and concrete preparation steps. It requires configured NVIDIA access and a readable resume. Live provider/source availability is separate from local matching.
+The optional Qwen deep review compares the original resume with the job description and saved target/location/work/salary/notice preferences, returning evidence coverage, priority, unknowns, and concrete preparation steps. It requires a connected Qwen host and a readable resume. Live provider/source availability is separate from local matching.
 
 Matching regression checks (Node.js 22.18+): `node --experimental-strip-types --test tests/job-fit.test.mjs`.
 

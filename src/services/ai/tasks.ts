@@ -48,7 +48,7 @@ export async function enqueueAiTask(
   return _id;
 }
 export async function processNextAiTask(userId?: string) {
-  if (process.env.AI_PROVIDER !== "ollama") return;
+  if (process.env.AI_PROVIDER !== "ollama" || !process.env.OLLAMA_BASE_URL || !process.env.AI_ENGINE_TOKEN) return;
   const { db, client } = await database();
   const lockId = "remote-ai",
     owner = randomUUID(),
@@ -192,13 +192,14 @@ export async function processNextAiTask(userId?: string) {
       const { extractProfile, profileFromStoredResume } =
         await import("../resumes");
       const resume = await db
-        .collection<{ _id: string; text: string; extracted: Profile }>(
+        .collection<{ _id: string; text: string; extracted: Profile; mime?:string;base64?:string }>(
           "masterResumes",
         )
         .findOne({ _id: task.resumeId, userId: task.userId });
       if (!resume) throw new Error("Source removed");
-      const fields = await extractProfile(resume.text);
+      const fields = await extractProfile(resume.text, resume.mime?.startsWith("image/") ? resume.base64 : undefined);
       await profileFromStoredResume(task.userId, task.resumeId, fields);
+      if(resume.mime?.startsWith("image/"))await db.collection<{_id:string;text:string;userId:string}>("masterResumes").updateOne({_id:task.resumeId,userId:task.userId},{$set:{text:Object.entries(fields).map(([key,value])=>key+": "+value).join("\n")}});
       await tasks.updateOne(
         { _id: task._id },
         { $set: { state: "completed" }, $unset: { leaseUntil: "" } },

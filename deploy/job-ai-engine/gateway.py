@@ -24,7 +24,7 @@ def prepare(path, data):
             if message.get('role') not in ('system', 'user', 'assistant') or not isinstance(message.get('content'), str):
                 raise ValueError('Invalid message')
         return dict(model=CHAT_MODEL, messages=messages, format='json', stream=False,
-                    keep_alive=0, options=dict(num_ctx=8192, num_predict=3000, temperature=0.1))
+                    keep_alive=0, options=dict(num_ctx=8192, num_predict=3000, num_thread=2, temperature=0.1))
     if path == '/api/embed':
         inputs = data.get('input')
         if data.get('model') != EMBED_MODEL or not isinstance(inputs, list) or not 1 <= len(inputs) <= 24:

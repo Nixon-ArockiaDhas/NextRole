@@ -49,7 +49,7 @@ HF_TOKEN=<private-space read token>
 
 Use `/api/tags` with `X-Engine-Key` and, for private Spaces, the HF bearer token,
 to verify both models exist. Test `/api/chat` and `/api/embed` with synthetic data
-before enabling it for resumes. Set `AI_PROVIDER=nvidia` and redeploy to roll back.
+before enabling it for resumes. Remove the remote host variables and redeploy to pause cloud inference.
 
 Resume uploads queue profile extraction. Explicit Cloud AI rewrites queue work
 and the browser polls owner-scoped task status. Results are saved even if the page
@@ -70,8 +70,26 @@ analysis, a cover letter suggestion and screenshot transcription. Outputs are
 saved separately from your editable cover letter and original job description.
 Screenshots are limited to PNG, JPEG or WebP, 2 MB each. Image bytes are removed
 from completed or failed task records. Profile analysis uses extracted document
-text. OCR for scanned PDF resumes is not included.
+text. PNG, JPEG and WebP resume uploads are processed through Qwen vision and saved as structured profile fields. Scanned PDFs must be uploaded as images to use vision extraction.
 
 Run `node tests/remote-ai-flow.cjs` after a production build to test the task
 workflow against a synthetic HTTPS server and a disposable local replica-set
 database. This checks application integration and does not measure model quality.
+
+## Current free-account limitation
+
+The signed-in Hugging Face account cannot select Docker or Gradio in the creation
+form. CPU Basic has no hourly charge but Docker creation requires a paid plan.
+No container or models have been installed on Hugging Face. No real-inference
+validation has been completed. The app's connection check reports this honestly.
+A community compute grant may provide a free alternative, subject to approval:
+https://huggingface.co/docs/hub/spaces-gpus
+
+If eligibility is granted, create a private Docker Space named job-ai-engine,
+choose CPU Basic, and upload these files unchanged. Set AI_ENGINE_TOKEN in
+Space secrets, then wait for the two model downloads. Create a read-only token
+for this private Space, configure the backend variables above, redeploy NextRole,
+and use Settings → AI processing → Check AI connection. Both requested models
+must appear as installed before attempting a real workflow test. Never upgrade
+hardware or subscribe automatically. Keep the grant and any changes of hosting
+architecture subject to the account owner's decision.

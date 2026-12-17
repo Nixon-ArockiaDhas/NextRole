@@ -1,3 +1,4 @@
+import {aiConfiguration} from "@/services/ai/config";
 import { after } from "next/server";
 import { z } from "zod";
 import { currentAccount, limit } from "@/services/accounts";
@@ -16,7 +17,7 @@ export async function POST(
     return new Response(null, { status: 403 });
   const account = await currentAccount();
   if (!account) return new Response(null, { status: 401 });
-  if (process.env.AI_PROVIDER !== "ollama")
+  if (!aiConfiguration().key)
     return Response.json(
       { error: "Remote Qwen engine is not active." },
       { status: 503 },

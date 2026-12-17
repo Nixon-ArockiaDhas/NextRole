@@ -175,7 +175,7 @@ export function ResumeRewriter({
                 {localModelReady && <option value="local-llm">
                   Local LLM (Offline GGUF)
                 </option>}
-                <option value="cloud-ai">
+                <option value="cloud-ai" disabled={!cloudAiReady}>
                   Cloud AI ({cloudAiReady ? "Configured" : "Not configured"})
                 </option>
               </NativeSelect>

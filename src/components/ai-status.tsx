@@ -1,3 +1,4 @@
+import {EngineConnection} from "./engine-connection";
 import { database } from "@/services/database";
 import { resumeAiConfig } from "@/services/resume-rewriter";
 export async function AiStatus({ userId }: { userId: string }) {
@@ -18,15 +19,16 @@ export async function AiStatus({ userId }: { userId: string }) {
       <p>
         {config.key
           ? "Configured provider · " + config.provider + " · " + config.model
-          : "Keyword tailoring is available. No cloud AI provider is configured."}
+          : "Qwen cloud hosting is pending. No cloud AI requests will be sent until the engine is connected."}
       </p>
-      {config.provider === "ollama" && (
+      {config.key && (
         <p>
           Documents are processed by your private cloud engine. Refresh this
           page to check recent tasks. An unavailable engine leaves the original
           document available.
         </p>
       )}
+      <EngineConnection/>
       {tasks.length > 0 && (
         <ul>
           {tasks.map((task) => (

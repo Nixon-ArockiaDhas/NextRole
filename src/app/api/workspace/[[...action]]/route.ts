@@ -1,5 +1,5 @@
 import {processNextAiTask} from "@/services/ai/tasks";
-import {resumeAiConfig,rewriteResumeForJob} from "@/services/resume-rewriter";
+import {resumeAiConfig} from "@/services/resume-rewriter";
 import {letterDraft,listingKey} from "@/services/job-inbox";
 import {preferenceItems} from "@/services/job-fit";
 import {readLetter} from "@/services/resumes";
@@ -159,9 +159,7 @@ export async function POST(request: NextRequest, context: Context) {
       const args = {jobTitle:job.title,company:job.company,jobDescription:job.description,masterResumeText:resume?.text || "",profile:resume?.extracted};
       let result: ReturnType<typeof offlineTailorResume> | null | undefined;
       if (resume && job.description && !applied) {
-        if (resumeAiConfig().key && resumeAiConfig().provider !== "ollama")
-          result = await rewriteResumeForJob(args).catch(()=>null);
-        else if (await findLocalGgufModel()) result = await rewriteResumeWithLocalLlm(args).catch(()=>null);
+        if (await findLocalGgufModel()) result = await rewriteResumeWithLocalLlm(args).catch(()=>null);
         if (!result) result = offlineTailorResume(args);
       }
       const now = new Date();
@@ -193,6 +191,8 @@ export async function POST(request: NextRequest, context: Context) {
         failed: "Original saved. The AI provider could not extract a profile.",
         no_text: "Original saved. This document has no extractable text.",
         unreadable: "Original saved. The document parser could not read its contents.",
+        queued:"Image saved. Qwen analysis queued.",
+        image_saved:"Image saved. Analysis will be available when the Qwen engine is connected.",
       }[status];
       return feedback(path, message, "success");
     }
@@ -254,6 +254,7 @@ export async function POST(request: NextRequest, context: Context) {
       const id = z.uuid().safeParse(form.get("resumeId"));
       const result = id.success ? await fillProfileFromSavedResume(userId, id.data) : null;
       if (!result) return feedback(path, "Resume not found.", "error");
+      if(result.queued){after(()=>processNextAiTask(userId));return feedback(path,"Qwen analysis queued.","success");}
       if (result.noFields) return feedback(path, "No profile details could be extracted from this resume.", "error");
       return feedback(path, result.filled ? `Filled ${result.filled} profile fields.` : "Your profile already has values for the extracted fields.", "success");
     }

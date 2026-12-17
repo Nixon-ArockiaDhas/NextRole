@@ -206,7 +206,7 @@ export default async function TrackedJobWorkspace({
         </form>
       </section>
 
-      {process.env.AI_PROVIDER === "ollama" && <JobAiTools sourceId={sourceId} initial={{aiCoverLetter:job.aiCoverLetter,aiAnalysis:job.aiAnalysis,aiScreenshot:job.aiScreenshot}}/>}
+      {process.env.AI_PROVIDER === "ollama" && <JobAiTools available={cloudAiReady} sourceId={sourceId} initial={{aiCoverLetter:job.aiCoverLetter,aiAnalysis:job.aiAnalysis,aiScreenshot:job.aiScreenshot}}/>}
       <ResumeRewriter
         sourceId={job.sourceId}
         initialDescription={job.description || ""}

@@ -24,9 +24,10 @@ export async function Inbox({ userId }: { userId: string }) {
     );
   return (
     <>
-      {(process.env.AI_PROVIDER === "ollama" || process.env.VERCEL && process.env.NVIDIA_API_KEY) && (
+      {(process.env.OLLAMA_BASE_URL && process.env.AI_ENGINE_TOKEN) && (
         <p>Cloud AI generation sends your resume, extracted profile and job details to your configured provider. Daily semantic matching also sends profile and job text when enabled.</p>
       )}
+      {!(process.env.OLLAMA_BASE_URL && process.env.AI_ENGINE_TOKEN) && <p>Qwen is not connected. Job discovery and tracking are available. Save &amp; prepare currently creates a draft using keyword rules.</p>}
       <InboxList {...result} />
     </>
   );

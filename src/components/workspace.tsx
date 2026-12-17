@@ -200,16 +200,16 @@ export function Portals({ signedIn, linked, setup, feedSetup, indianApiReady, sc
   </>;
 }
 
-const resumeLabels: Record<MasterResume["parseStatus"], string> = { parsed: "Profile extracted", local: "Profile details extracted", unconfigured: "No profile fields extracted", failed: "AI extraction failed", no_text: "No extractable text", unreadable: "File unreadable by parser" };
+const resumeLabels: Record<MasterResume["parseStatus"], string> = { parsed: "Profile extracted", local: "Profile details extracted", unconfigured: "No profile fields extracted", failed: "AI extraction failed", no_text: "No extractable text", unreadable: "File unreadable by parser", image_saved:"Image saved · Qwen connection needed", queued:"AI analysis queued" };
 
 export function ResumeStudio({ resumes, feedback }: { resumes: ResumeItem[]; feedback: Feedback }) {
   return <>
     <Heading title="Resume Studio" detail="Upload and download your read-only master resumes." action={<Link className="button secondary" href="/recommended">See recommended jobs</Link>} />
     <Notice {...feedback} />
     <section className="panel form-panel">
-      <span className="tile-icon"><UploadCloud size={22} /></span><h2>Upload a master resume</h2><p>PDF, DOCX or TXT. Up to 4 MB. Each upload fills available blank profile fields. Your original is saved in your account.</p>
+      <span className="tile-icon"><UploadCloud size={22} /></span><h2>Upload a master resume</h2><p>PDF, DOCX or TXT up to 4 MB. PNG, JPEG or WebP image resumes up to 2 MB. Each upload fills available blank profile fields. Your original is saved in your account.</p>
       <form action={`${api}/upload`} method="post" encType="multipart/form-data" className="upload-form">
-        <label>Resume file<Input type="file" name="resume" accept=".pdf,.docx,.txt" required /></label>
+        <label>Resume file<Input type="file" name="resume" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" required /></label>
         <Button className="button" type="submit">Save original <UploadCloud size={17} /></Button>
       </form>
     </section>

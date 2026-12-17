@@ -17,7 +17,15 @@ for attempt in range(60):
 else:
     raise SystemExit('Ollama did not start')
 PY
-ollama pull "${AI_PRIMARY_MODEL:-qwen2.5vl:7b}"
-ollama pull "${AI_EMBEDDING_MODEL:-mxbai-embed-large}"
+pull_model() {
+    attempts=0
+    until ollama pull "$1"; do
+        attempts=$((attempts + 1))
+        [ "$attempts" -lt 3 ] || return 1
+        sleep 10
+    done
+}
+pull_model "${AI_PRIMARY_MODEL:-qwen2.5vl:7b}"
+pull_model "${AI_EMBEDDING_MODEL:-mxbai-embed-large}"
 touch /tmp/models-ready
 wait "$gateway_pid"

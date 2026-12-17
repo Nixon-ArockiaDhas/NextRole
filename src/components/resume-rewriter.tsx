@@ -1,4 +1,5 @@
 "use client";
+import { notify } from "./snackbar";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -54,6 +55,7 @@ export function ResumeRewriter({
   const [viewMode, setViewMode] = useState<"preview" | "edit">(initialTailoredContent ? "preview" : "edit");
 
   async function handleRewrite() {
+    notify("Preparing your tailored resume…");
     setRewriting(true);
     setStatusMessage(null);
     try {
@@ -86,6 +88,7 @@ export function ResumeRewriter({
 
   async function handleSave() {
     if (!content.trim()) return;
+    notify("Saving your resume…");
     setSaving(true);
     setStatusMessage(null);
     try {
@@ -110,9 +113,14 @@ export function ResumeRewriter({
 
   async function handleCopy() {
     if (!content.trim()) return;
-    await navigator.clipboard.writeText(content);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopied(true);
+      notify("Resume copied.", "success");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      notify("Could not copy. Select the text and copy it manually.", "error");
+    }
   }
 
   return (

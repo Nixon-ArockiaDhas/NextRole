@@ -99,7 +99,7 @@ export async function POST(request: NextRequest, context: Context) {
       } else if (!(await login(email.data, password.data))) {
         return feedback(path, "Username, email or password is incorrect.", "error");
       }
-      return NextResponse.redirect(new URL("/", allowedOrigin), 303);
+      return NextResponse.redirect(new URL("/?success="+encodeURIComponent(action === "register" ? "Account created." : "Signed in successfully."), allowedOrigin), 303);
     }
 
     const account = await currentAccount();
@@ -148,7 +148,7 @@ export async function POST(request: NextRequest, context: Context) {
       const args = {jobTitle:job.title,company:job.company,jobDescription:job.description,masterResumeText:resume?.text || "",profile:resume?.extracted};
       let result: ReturnType<typeof offlineTailorResume> | null | undefined;
       if (resume && job.description && !applied) {
-        if (process.env.VERCEL && resumeAiConfig().key)
+        if (resumeAiConfig().key)
           result = await rewriteResumeForJob(args).catch(()=>null);
         else if (await findLocalGgufModel()) result = await rewriteResumeWithLocalLlm(args).catch(()=>null);
         if (!result) result = offlineTailorResume(args);
@@ -172,7 +172,7 @@ export async function POST(request: NextRequest, context: Context) {
     }
     if (action === "logout") {
       await logout(userId);
-      return NextResponse.redirect(new URL("/login", allowedOrigin), 303);
+      return feedback("/login", "You have been logged out.", "success");
     }
     if (action === "upload") {
       const file = form.get("resume");

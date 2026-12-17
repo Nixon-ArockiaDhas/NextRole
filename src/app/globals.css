@@ -380,3 +380,10 @@ input[type="file"] { max-width: 100%; }
 .inbox summary { cursor:pointer; color:var(--accent-dark) }
 .inbox-actions > strong, .inbox-actions > span { font-size:13px; border-radius:16px; padding:5px 12px; color:var(--accent-dark); background:var(--tint) }
 .inbox-actions > span { background:var(--canvas); color:var(--ink) }
+
+.snackbar-stack { position:fixed; bottom:24px; right:24px; z-index:10000; display:grid; gap:10px; width:min(420px, calc(100vw - 32px)); }
+.snackbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 18px; border-radius:12px; background:#27263d; color:#fff; box-shadow:0 6px 28px #191b3433; overflow-wrap:anywhere; border-left:4px solid #a99af8; }
+.snackbar.success { border-left-color:#65daa8; }
+.snackbar.error { border-left-color:#ff9696; }
+.snackbar button { border:0; background:transparent; color:inherit; cursor:pointer; font-size:24px; padding:4px; }
+@media(max-width:620px) { .snackbar-stack { bottom:16px; right:16px; } }

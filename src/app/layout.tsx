@@ -1,3 +1,4 @@
+import { Snackbars } from "@/components/snackbar";
 import type { Metadata } from "next";
 import "./globals.css";
 import { Geist } from "next/font/google";
@@ -11,5 +12,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={cn("font-sans", geist.variable)}><body>{children}</body></html>;
+  return <html lang="en" className={cn("font-sans", geist.variable)}><body>{children}<Snackbars /></body></html>;
 }

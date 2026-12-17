@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState, useTransition } from "react";
+import { notify } from "./snackbar";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { FitAssessment } from "@/services/job-fit";
@@ -32,6 +33,13 @@ export function InboxList({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const refreshing = useRef(false);
+  useEffect(() => {
+    if (refreshing.current && !pending) {
+      refreshing.current = false;
+      notify("Job matches refreshed.", "success");
+    }
+  }, [pending]);
   const [query, search] = useState("");
   const [board, choose] = useState("");
   const [filter, change] = useState("Suggested");
@@ -106,7 +114,7 @@ export function InboxList({
           <button
             className="button secondary"
             disabled={pending}
-            onClick={() => start(() => router.refresh())}
+            onClick={() => { refreshing.current = true; notify("Checking job matches…"); start(() => router.refresh()); }}
           >
             {pending ? "Checking…" : "Refresh"}
           </button>

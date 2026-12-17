@@ -58,6 +58,7 @@ export function Shell({ path, account, children }: { path: string; account: Acco
       <header className="topbar">
         <span className="breadcrumb">Workspace <ChevronRight size={14} /> <strong>{name}</strong></span>
         <div className="top-actions">
+          {account && <form action="/api/workspace/logout" method="post"><Button type="submit" className="button secondary compact">Log out</Button></form>}
           {account ? <Link className="avatar" aria-label="My profile" href="/profile">{account.name.slice(0, 2).toUpperCase()}</Link> : <Link className="button secondary compact" href="/login">Sign in <ArrowRight size={15} /></Link>}
         </div>
       </header>

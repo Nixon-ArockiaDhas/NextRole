@@ -48,7 +48,7 @@ export default async function Workspace({ params, searchParams }: {
   const publicPage = path === "/" || path === "/portals";
   if (!account && !publicPage) redirect("/login");
 
-  if (account && path === "/") redirect("/recommended");
+  if (account && path === "/") redirect("/recommended" + (feedback.success ? "?success="+encodeURIComponent(feedback.success) : ""));
   let profile: Profile = {};
   let events: AuditItem[] = [];
   let resumes: ResumeItem[] = [];

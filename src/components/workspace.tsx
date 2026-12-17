@@ -78,7 +78,9 @@ export function Auth({ mode, token, feedback }: { mode: "login" | "register" | "
       {mode === "reset" && !token ? <Link className="button" href="/forgot">Request a reset link</Link> : <form action={`${api}/${mode}`} method="post" className="stack">
         {mode === "register" && process.env.VERCEL && <label>Workspace invitation code<Input type="password" name="invite" autoComplete="off" required /></label>}
         {mode === "register" && <label>Full name<Input name="name" autoComplete="name" maxLength={100} required /></label>}
-        {mode !== "reset" && <label>Email address<Input type="email" name="email" autoComplete="email" required /></label>}
+        {mode === "register" && <label>Username<Input name="username" autoComplete="username" minLength={3} maxLength={32} required /></label>}
+        {mode === "login" ? <label>Username or email<Input name="email" autoComplete="username" required /></label> :
+          mode !== "reset" && <label>Email address<Input name="email" type="email" autoComplete="email" required /></label>}
         {mode === "reset" && <input type="hidden" name="token" value={token} />}
         {mode !== "forgot" && <label>Password<Input name="password" type="password" minLength={mode === "login" ? 1 : 12} maxLength={72} required autoComplete={mode === "login" ? "current-password" : "new-password"} /></label>}
         <Button className="button" type="submit">{submit[mode]} <ArrowRight size={16} /></Button>

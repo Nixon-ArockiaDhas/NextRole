@@ -1,4 +1,7 @@
-import natural from "natural";
+// Avoid loading unrelated sentiment models and their ESM-only dependencies.
+import { WordTokenizer } from "natural/lib/natural/tokenizers/regexp_tokenizer.js";
+import PorterStemmer from "natural/lib/natural/stemmers/porter_stemmer.js";
+import TfIdf from "natural/lib/natural/tfidf/tfidf.js";
 import nlp from "compromise";
 import type { Profile } from "./resumes";
 
@@ -27,12 +30,12 @@ const SECTION_PATTERNS: Array<{ key: string; regex: RegExp }> = [
 ];
 
 function stemTokens(text: string): Set<string> {
-  const tokenizer = new natural.WordTokenizer();
+  const tokenizer = new WordTokenizer();
   const tokens = tokenizer.tokenize(text.toLowerCase()) || [];
   const stemmed = new Set<string>();
   for (const token of tokens) {
     if (token.length < 2) continue;
-    stemmed.add(natural.PorterStemmer.stem(token));
+    stemmed.add(PorterStemmer.stem(token));
     stemmed.add(token);
   }
   return stemmed;
@@ -40,7 +43,7 @@ function stemTokens(text: string): Set<string> {
 
 export function extractJobKeywords(jobTitle: string, jobDescription: string, limit = 22): string[] {
   const combined = `${jobTitle}\n${jobDescription}`;
-  const tfidf = new natural.TfIdf();
+  const tfidf = new TfIdf();
   tfidf.addDocument(combined.toLowerCase());
 
   const scored = new Map<string, number>();
@@ -82,7 +85,7 @@ function scoreLineRelevance(line: string, jdKeywords: string[], jdStems: Set<str
     if (kw.includes(" ")) {
       if (lower.includes(kw)) score += 3;
     } else {
-      const stem = natural.PorterStemmer.stem(kw);
+      const stem = PorterStemmer.stem(kw);
       if (lower.includes(kw) || (jdStems.has(stem) && lineStems.has(stem))) {
         score += 2;
       }
@@ -187,7 +190,7 @@ export function offlineTailorResume(input: {
   const missingKeywords: string[] = [];
 
   for (const kw of jdKeywords) {
-    const stem = natural.PorterStemmer.stem(kw);
+    const stem = PorterStemmer.stem(kw);
     const found = kw.includes(" ") ? resumeLower.includes(kw) : resumeLower.includes(kw) || resumeStems.has(stem);
     if (found) matchedKeywords.push(kw);
     else missingKeywords.push(kw);

@@ -56,6 +56,8 @@ async function main() {
   await mongo.connect();
   const db = mongo.db(name);
   await new Promise((r) => setTimeout(r, 1200));
+  assert.match(await (await fetch(origin+"/register")).text(), /name="username"/);
+  assert.match(await (await fetch(origin+"/login")).text(), /Username or email/);
   const clients = [];
   for (let i = 0; i < 10; i++) {
     const username = "reader" + i,

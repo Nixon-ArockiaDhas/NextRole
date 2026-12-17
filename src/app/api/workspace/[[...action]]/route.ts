@@ -62,6 +62,16 @@ export async function POST(request: NextRequest, context: Context) {
   if (["automation", "save-job", "remove-job", "import-job-alert", "view-job"].includes(action)) {
     return feedback("/applications", "Job search features are archived. Add a job URL in Tracked Jobs instead.", "error");
   }
+  // Logout carries no form fields. Handle it before body-size checks and parsing.
+  if (action === "logout") {
+    try {
+      const account = await currentAccount();
+      if (account) await logout(account._id);
+      return feedback("/login", "You have been logged out.", "success");
+    } catch {
+      return feedback("/settings", "Could not log out. Please try again.", "error");
+    }
+  }
   let path = paths[action];
   const size = Number(request.headers.get("content-length"));
   if (!Number.isFinite(size) || size <= 0 || size > (action === "save-match" || action === "job-notes" ? 250_000 : action === "upload" || action === "letter" ? 5_350_000 : action === "import-job-alert" ? MAX_ALERT_BYTES + 4096 : action === "import-portal-jobs" ? 250_000 : 80_000)) {
@@ -169,10 +179,6 @@ export async function POST(request: NextRequest, context: Context) {
         await audit(userId,"Match tracked",sourceId,"USER",session,{status});
       }));
       return feedback(applied?"/applications":"/applications/"+sourceId,applied?"Tracker updated.":"Saved. Review your drafts before submitting.","success");
-    }
-    if (action === "logout") {
-      await logout(userId);
-      return feedback("/login", "You have been logged out.", "success");
     }
     if (action === "upload") {
       const file = form.get("resume");

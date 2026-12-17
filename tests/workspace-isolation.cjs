@@ -110,6 +110,21 @@ async function main() {
   console.log(
     "PASS: ten users, both sign-in methods, Base64 round trips, cross-account denial",
   );
+  for (const [i, body] of [undefined, new URLSearchParams({action:"logout"})].entries()) {
+    const cookie = clients[i].session;
+    const blocked = await fetch(origin+"/api/workspace/logout", {
+      method:"POST",headers:{origin:"https://untrusted.example",cookie},body,redirect:"manual"
+    });
+    assert.equal(blocked.status,403);
+    const response = await fetch(origin+"/api/workspace/logout", {
+      method:"POST",headers:{origin,cookie},body,redirect:"manual"
+    });
+    assert.equal(response.status,303);
+    assert.match(response.headers.get("location"),/login\?success=/);
+    assert.match(response.headers.get("set-cookie"),/nextrole_session=;/);
+    assert.equal((await download(clients[i].id,cookie)).status,401);
+  }
+  console.log("PASS: empty and populated logout forms revoke sessions, clear cookies and reject foreign origins");
   const route = origin + "/api/cron/matches";
   assert.equal((await fetch(route)).status, 401);
   const run = await fetch(route, {

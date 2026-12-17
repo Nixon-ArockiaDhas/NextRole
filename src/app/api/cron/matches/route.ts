@@ -1,3 +1,5 @@
+import {after} from "next/server";
+import {processNextAiTask} from "@/services/ai/tasks";
 import { database } from "@/services/database";
 import { discoverMatches } from "@/services/discovery";
 
@@ -35,6 +37,7 @@ export async function GET(request: Request) {
     }
   }
   await Promise.all(batch);
+  after(()=>processNextAiTask());
   return Response.json(
     { searched, failed, skipped },
     { status: failed ? 503 : 200, headers: { "Cache-Control": "no-store" } },

@@ -1,3 +1,4 @@
+import {ollamaJson} from "./ai/ollama";
 import { aiConfiguration } from "./ai/config";
 import { createHash } from "node:crypto";
 import type { Binary, ClientSession } from "mongodb";
@@ -56,9 +57,15 @@ async function readText(bytes: Buffer, mime: string) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
-async function extractProfile(text: string) {
+export async function extractProfile(text: string) {
   const config = aiConfiguration();
   if (!config.key) throw new Error("AI provider key missing");
+  if (config.provider === "ollama") {
+    const fields = profileSchema.parse(await ollamaJson(
+      "Extract only explicitly stated candidate facts. Never invent employment, dates, qualifications, skills or preferences. Use empty strings for absent fields. Schema: "+JSON.stringify(profileFields),
+      {resume:text.slice(0,25000)}));
+    return Object.fromEntries(extractedFields.flatMap(key=>fields[key] ? [[key,fields[key]]] : []));
+  }
   const endpoint = config.baseUrl;
   const response = await fetch(`${endpoint}/chat/completions`, {
     method: "POST",
@@ -133,7 +140,7 @@ export async function uploadResume(userId: string, file: File) {
   } catch {
     if (mime === "text/plain") return null;
   }
-  if (resume.text && aiConfiguration().key) {
+  if (resume.text && aiConfiguration().key && aiConfiguration().provider !== "ollama") {
     try {
       const aiFields = await extractProfile(resume.text);
       if (Object.keys(aiFields).length) {
@@ -152,6 +159,10 @@ export async function uploadResume(userId: string, file: File) {
       await fillProfile(userId, resume._id, resume.extracted, resume.parseStatus === "parsed" ? "AI" : "SYSTEM", session);
     }
   }));
+  if (resume.text && aiConfiguration().provider === "ollama" && aiConfiguration().key) {
+    const {enqueueAiTask}=await import("./ai/tasks");
+    await enqueueAiTask({kind:"profile",userId,resumeId:resume._id});
+  }
   return resume.parseStatus;
 }
 
@@ -174,11 +185,11 @@ export async function fillProfileFromSavedResume(userId: string, resumeId: strin
   );
   if (!resume) return null;
   const extracted = { ...profileFromResumeText(resume.text), ...resume.extracted };
-  if (resume.text && aiConfiguration().key) {
+  if (resume.text && aiConfiguration().key && aiConfiguration().provider !== "ollama") {
     Object.assign(extracted, await extractProfile(resume.text));
   }
   if (!Object.keys(extracted).length) return { noFields: true, filled: 0 };
-  const usedAi = Boolean(resume.text && aiConfiguration().key);
+  const usedAi = Boolean(resume.text && aiConfiguration().key && aiConfiguration().provider !== "ollama");
   const filled = await client.withSession((session) => session.withTransaction(async () => {
     await db.collection<MasterResume>("masterResumes").updateOne(
       { _id: resumeId, userId }, { $set: { extracted, ...(usedAi ? { parseStatus: "parsed" as const } : {}) } }, { session },
@@ -186,4 +197,13 @@ export async function fillProfileFromSavedResume(userId: string, resumeId: strin
     return fillProfile(userId, resumeId, extracted, usedAi ? "AI" : "SYSTEM", session);
   }));
   return { noFields: false, filled };
+}
+
+export async function profileFromStoredResume(userId:string,resumeId:string,fields:Profile) {
+  const {db,client}=await database();
+  await client.withSession(session=>session.withTransaction(async()=>{
+    const saved=await db.collection<MasterResume>("masterResumes").updateOne({_id:resumeId,userId},{$set:{extracted:fields,parseStatus:"parsed"}},{session});
+    if(!saved.matchedCount)throw new Error("Source removed");
+    await fillProfile(userId,resumeId,fields,"AI",session);
+  }));
 }

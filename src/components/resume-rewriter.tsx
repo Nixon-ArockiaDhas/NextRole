@@ -69,7 +69,22 @@ export function ResumeRewriter({
           jobDescription: initialDescription,
         }),
       });
-      const data = await response.json();
+      let data = await response.json();
+      if(response.status === 202 && data.taskId) {
+        notify("AI task queued. You can leave this page; the result will be saved.");
+        for(let attempt=0;attempt<48;attempt++) {
+          await new Promise(resolve=>setTimeout(resolve,5000));
+          const status=await fetch("/api/ai/tasks/"+data.taskId);
+          if(!status.ok)throw new Error("Status unavailable");
+          const task=await status.json();
+          if(task.state === "failed")throw new Error(task.error);
+          if(task.state === "completed") {data=task.result;break;}
+          if(attempt===47) {
+            setStatusMessage({type:"success",text:"AI is still processing. Return to this application later for the saved result."});
+            return;
+          }
+        }
+      }
       if (!response.ok) {
         setStatusMessage({ type: "error", text: data.error || "Could not rewrite resume." });
         return;
@@ -79,8 +94,8 @@ export function ResumeRewriter({
       setUpdatedAt(data.updatedAt || "");
       setViewMode("preview");
       setStatusMessage({ type: "success", text: "Tailored resume generated and saved." });
-    } catch {
-      setStatusMessage({ type: "error", text: "Network error while rewriting resume." });
+    } catch (error) {
+      setStatusMessage({ type: "error", text: error instanceof Error ? error.message : "Could not complete resume rewriting." });
     } finally {
       setRewriting(false);
     }

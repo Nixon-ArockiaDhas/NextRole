@@ -1,3 +1,4 @@
+import {JobAiTools} from "@/components/job-ai-tools";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
@@ -44,6 +45,9 @@ export default async function TrackedJobWorkspace({
       location?: string;
       url?: string;
       description?: string;
+      aiCoverLetter?:string;
+      aiAnalysis?:string;
+      aiScreenshot?:string;
       notes?: string;
       draft?: string;
       status: string;
@@ -202,6 +206,7 @@ export default async function TrackedJobWorkspace({
         </form>
       </section>
 
+      {process.env.AI_PROVIDER === "ollama" && <JobAiTools sourceId={sourceId} initial={{aiCoverLetter:job.aiCoverLetter,aiAnalysis:job.aiAnalysis,aiScreenshot:job.aiScreenshot}}/>}
       <ResumeRewriter
         sourceId={job.sourceId}
         initialDescription={job.description || ""}

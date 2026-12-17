@@ -10,6 +10,10 @@ async function initialize(uri: string) {
     await Promise.all([
       db.collection("portalCaptures").createIndex({ userId: 1, url: 1 }, { unique: true }),
       db.collection("portalCaptures").createIndex({ userId: 1, capturedAt: -1 }),
+      db.collection("jobEmbeddings").createIndex({userId:1,key:1},{unique:true}),
+      db.collection("jobEmbeddings").createIndex({expiresAt:1},{expireAfterSeconds:0}),
+      db.collection("aiTasks").createIndex({userId:1,createdAt:-1}),
+      db.collection("aiTasks").createIndex({expiresAt:1},{expireAfterSeconds:0}),
       db.collection("discoveredJobs").createIndex({userId:1,key:1,portal:1},{unique:true}),
       db.collection("discoveredJobs").createIndex({expiresAt:1},{expireAfterSeconds:0}),
       db.collection("searchRuns").createIndex({userId:1},{unique:true}),

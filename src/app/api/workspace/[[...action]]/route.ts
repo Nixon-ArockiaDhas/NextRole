@@ -1,3 +1,4 @@
+import {processNextAiTask} from "@/services/ai/tasks";
 import {resumeAiConfig,rewriteResumeForJob} from "@/services/resume-rewriter";
 import {letterDraft,listingKey} from "@/services/job-inbox";
 import {preferenceItems} from "@/services/job-fit";
@@ -12,7 +13,7 @@ import { importPortalCaptures } from "@/services/portal-captures";
 import { importJobAlert, MAX_ALERT_BYTES } from "../../../../services/job-alerts";
 import { reviewProfile } from "../../../../services/profile-review";
 import { saveLinkedInJob, removeLinkedInJob } from "../../../../services/saved-jobs";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { MongoServerError } from "mongodb";
 import { z } from "zod";
 import { currentAccount, usernameField, emailField, limit, login, logout, passwordField, register } from "../../../../services/accounts";
@@ -25,7 +26,7 @@ const privateHeaders = { "Cache-Control": "private, no-store" };
 const feedback = (path: string, message: string, kind: "error" | "success") =>
   new Response(null, { status: 303, headers: { Location: `${path}${path.includes("?") ? "&" : "?"}${kind}=${encodeURIComponent(message)}`, ...privateHeaders } });
 
-export const maxDuration = 180;
+export const maxDuration = 300;
 
 export async function GET(_request: NextRequest, context: Context) {
   const [action, id, extra] = (await context.params).action ?? [];
@@ -158,7 +159,7 @@ export async function POST(request: NextRequest, context: Context) {
       const args = {jobTitle:job.title,company:job.company,jobDescription:job.description,masterResumeText:resume?.text || "",profile:resume?.extracted};
       let result: ReturnType<typeof offlineTailorResume> | null | undefined;
       if (resume && job.description && !applied) {
-        if (resumeAiConfig().key)
+        if (resumeAiConfig().key && resumeAiConfig().provider !== "ollama")
           result = await rewriteResumeForJob(args).catch(()=>null);
         else if (await findLocalGgufModel()) result = await rewriteResumeWithLocalLlm(args).catch(()=>null);
         if (!result) result = offlineTailorResume(args);
@@ -183,6 +184,7 @@ export async function POST(request: NextRequest, context: Context) {
     if (action === "upload") {
       const file = form.get("resume");
       const status = file instanceof File ? await uploadResume(userId, file) : null;
+      if(status && process.env.AI_PROVIDER === "ollama")after(()=>processNextAiTask(userId));
       if (!status) return feedback(path, "Choose a valid PDF, DOCX or TXT file up to 4 MB.", "error");
       const message = {
         parsed: "Original saved. Extracted details were used to fill blank profile fields.",

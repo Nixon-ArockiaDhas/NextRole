@@ -1,3 +1,4 @@
+import {ollamaJson} from "./ai/ollama";
 import OpenAI from "openai";
 import { z } from "zod";
 import type { Profile } from "./resumes";
@@ -18,6 +19,10 @@ export function resumeAiConfig() {
   const provider =
     process.env.AI_PROVIDER?.trim() ||
     (process.env.NVIDIA_API_KEY?.trim() ? "nvidia" : "openai-compatible");
+  if (provider === "ollama") return {
+    provider, key:process.env.OLLAMA_BASE_URL && process.env.AI_ENGINE_TOKEN,
+    baseUrl:process.env.OLLAMA_BASE_URL || "",model:process.env.AI_PRIMARY_MODEL || "qwen2.5vl:7b"
+  };
   if (provider === "nvidia") {
     return {
       provider,
@@ -87,6 +92,8 @@ export async function rewriteResumeForJob(input: {
     masterResume: input.masterResumeText.slice(0, 25000),
     extraInstructions: (input.instructions || "").slice(0, 1000),
   };
+
+  if (ai.provider === "ollama") return rewriteSchema.parse(await ollamaJson(systemPrompt,userPayload));
 
   const requestParams: OpenAI.Chat.ChatCompletionCreateParamsNonStreaming & {
     chat_template_kwargs?: { enable_thinking: boolean };

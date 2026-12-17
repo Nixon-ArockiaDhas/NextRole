@@ -1,3 +1,4 @@
+import {AiStatus} from "@/components/ai-status";
 import { scrapestackConfigured } from "../../connectors/scrapestack-jobs";
 import { indianApiConfigured } from "../../connectors/indianapi-jobs";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -113,6 +114,7 @@ export default async function Workspace({ params, searchParams }: {
     </>; break;
     case "/settings": content = <>
       <Heading title="Settings" detail="Manage your account and session." />
+      <AiStatus userId={account!._id}/>
       <Notice {...feedback} />
       <section className="panel form-panel">
         <h2>Account</h2><p>{account?.username && account.username+" · "}{account?.email}</p>

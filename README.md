@@ -2,6 +2,15 @@
 
 NextRole helps candidates find roles that fit their experience and decide where to focus application effort. It combines private resume/profile storage, job discovery, explained shortlist priorities, and application tracking.
 
+## Optional Qwen cloud engine
+
+The deployable engine and configuration are in [deploy/job-ai-engine](deploy/job-ai-engine/README.md).
+It supports Qwen2.5-VL 7B chat and mxbai-embed-large embeddings over authenticated
+REST calls. Resume analysis and explicit Cloud AI rewrites use account-scoped
+background tasks with a shared engine lease. Settings shows recent task outcomes.
+The current hosted provider stays active until a new engine is configured and tested.
+No Hugging Face resource or paid plan has been purchased.
+
 ## Vercel deployment
 
 Configure production with a dedicated MongoDB Atlas database user, `MONGODB_URI`, `CRON_SECRET` and a separate `SIGNUP_CODE`. Give only the invitation code to new members. Existing members can still sign in by email. New accounts use unique lowercase usernames and email addresses. Passwords are bcrypt hashes.

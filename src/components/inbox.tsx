@@ -24,12 +24,8 @@ export async function Inbox({ userId }: { userId: string }) {
     );
   return (
     <>
-      {process.env.VERCEL && process.env.NVIDIA_API_KEY && (
-        <p>
-          Save &amp; prepare sends your resume, extracted profile and job
-          details to NVIDIA for tailoring. If unavailable, NextRole uses keyword
-          matching.
-        </p>
+      {(process.env.AI_PROVIDER === "ollama" || process.env.VERCEL && process.env.NVIDIA_API_KEY) && (
+        <p>Cloud AI generation sends your resume, extracted profile and job details to your configured provider. Daily semantic matching also sends profile and job text when enabled.</p>
       )}
       <InboxList {...result} />
     </>

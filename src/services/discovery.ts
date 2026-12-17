@@ -1,3 +1,5 @@
+import {createHash} from "node:crypto";
+import {semanticScores} from "./ai/semantic";
 import {
   type BoardCache,
   searchEmployerJobs,
@@ -155,6 +157,16 @@ export async function discoverMatches(userId: string, scheduled?: BoardCache) {
       (a, b) => b.fit.rank + b.overlap.length - (a.fit.rank + a.overlap.length),
     );
 
+  // Semantic similarity is a tie-breaker within an evidence-based priority group.
+  const fingerprint=createHash("sha256").update(JSON.stringify([profile,process.env.AI_PROVIDER,process.env.AI_EMBEDDING_MODEL,process.env.OLLAMA_BASE_URL])).digest("hex");
+  let scores = new Map<string,number>(!scheduled && lastRun?.semanticFingerprint===fingerprint ? lastRun.semanticScores || [] : []);
+  if (scheduled && process.env.AI_PROVIDER === "ollama" && process.env.OLLAMA_BASE_URL) {
+    try {
+      scores = await semanticScores(db,userId,JSON.stringify(profile),jobs.slice(0,20));
+    } catch { reports.push("Semantic matching unavailable; using profile evidence."); }
+  }
+  if(scores.size) jobs.sort((a,b)=>a.fit.priority===b.fit.priority ?
+    (scores.get(b.url) ?? -1)-(scores.get(a.url) ?? -1) : b.fit.rank-a.fit.rank);
   const matches = jobs.map((j) => ({ ...j, sources: [...j.sources] }));
   const reachable =
     boards.some((b) => b.matches !== null) ||
@@ -194,7 +206,7 @@ export async function discoverMatches(userId: string, scheduled?: BoardCache) {
       .collection("searchRuns")
       .updateOne(
         { userId },
-        { $set: { seenAt, reachable, count: matches.length } },
+        { $set: { seenAt, reachable, count: matches.length, semanticFingerprint:fingerprint, semanticScores:[...scores] } },
         { upsert: true },
       );
   }

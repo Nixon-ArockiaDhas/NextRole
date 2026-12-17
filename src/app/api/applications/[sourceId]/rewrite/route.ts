@@ -1,4 +1,6 @@
-import { NextResponse } from "next/server";
+import {enqueueAiTask,processNextAiTask} from "@/services/ai/tasks";
+import {resumeAiConfig} from "@/services/resume-rewriter";
+import { after, NextResponse } from "next/server";
 import { z } from "zod";
 import { currentAccount, limit } from "@/services/accounts";
 import { audit, database } from "@/services/database";
@@ -7,6 +9,8 @@ import { offlineTailorResume } from "@/services/offline-resume-nlp";
 import type { Profile } from "@/services/resumes";
 import { rewriteResumeForJob } from "@/services/resume-rewriter";
 import { trackingId } from "@/services/tracking-schema";
+
+export const maxDuration=300;
 
 const bodySchema = z.object({
   mode: z.enum(["offline-nlp", "local-llm", "cloud-ai"]).default("offline-nlp"),
@@ -19,6 +23,8 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ sourceId: string }> },
 ) {
+  const origin=process.env.APP_URL ? new URL(process.env.APP_URL).origin : new URL(request.url).origin;
+  if(request.headers.get("origin") !== origin)return new Response(null,{status:403});
   const account = await currentAccount();
   if (!account) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
 
@@ -95,6 +101,12 @@ export async function POST(
       instructions: parsedBody.instructions,
     };
 
+    if(parsedBody.mode === "cloud-ai" && resumeAiConfig().provider === "ollama") {
+      const previous=await db.collection("tailoredResumes").findOne({userId,sourceId},{projection:{updatedAt:1}});
+      const taskId=await enqueueAiTask({kind:"rewrite",userId,sourceId,resumeId:masterResume._id,resumeName:masterResume.name,input:rewriteInput,expectedUpdatedAt:previous?.updatedAt || null});
+      after(()=>processNextAiTask(userId));
+      return NextResponse.json({taskId,state:"queued"},{status:202});
+    }
     const result =
       parsedBody.mode === "offline-nlp"
         ? offlineTailorResume(rewriteInput)

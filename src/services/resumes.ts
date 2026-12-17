@@ -1,6 +1,6 @@
 import { aiConfiguration } from "./ai/config";
 import { createHash } from "node:crypto";
-import { Binary, type ClientSession } from "mongodb";
+import type { Binary, ClientSession } from "mongodb";
 import { z } from "zod";
 import { audit, database } from "./database";
 import { profileFromResumeText } from "./resume-profile";
@@ -30,7 +30,8 @@ export interface MasterResume {
   userId: string;
   name: string;
   mime: string;
-  file: Binary;
+  file?: Binary; // Legacy uploads
+  base64?: string;
   sha256: string;
   uploadedAt: Date;
   text: string;
@@ -97,16 +98,31 @@ const mimeTypes: Record<string, string> = {
   txt: "text/plain",
 };
 
-export async function uploadResume(userId: string, file: File) {
+async function readUpload(file: File) {
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
   const mime = Object.hasOwn(mimeTypes, extension) ? mimeTypes[extension] : undefined;
-  if (!mime || !file.size || file.size > 5 * 1024 * 1024) return null;
+  if (!mime || !file.size || file.size > 4 * 1024 * 1024) return null;
   const bytes = Buffer.from(await file.arrayBuffer());
   if (extension === "pdf" && bytes.subarray(0, 5).toString() !== "%PDF-") return null;
   if (extension === "docx" && bytes.subarray(0, 4).toString("hex") !== "504b0304") return null;
   if (extension === "txt" && bytes.includes(0)) return null;
+  return { bytes, mime, name: file.name.slice(0, 180) };
+}
+
+export async function readLetter(file: File) {
+  const upload = await readUpload(file);
+  if (!upload) return null;
+  const {bytes, mime, name} = upload;
+  const text = (await readText(bytes, mime)).trim();
+  return text ? {text, mime, name, base64: bytes.toString("base64")} : null;
+}
+
+export async function uploadResume(userId: string, file: File) {
+  const upload = await readUpload(file);
+  if (!upload) return null;
+  const {bytes, mime, name} = upload;
   const resume: MasterResume = {
-    _id: crypto.randomUUID(), userId, name: file.name.slice(0, 180), mime, file: new Binary(bytes),
+    _id: crypto.randomUUID(), userId, name, mime, base64: bytes.toString("base64"),
     sha256: createHash("sha256").update(bytes).digest("hex"), uploadedAt: new Date(),
     text: "", parseStatus: "unreadable", extracted: {},
   };
@@ -115,7 +131,7 @@ export async function uploadResume(userId: string, file: File) {
     resume.extracted = profileFromResumeText(resume.text);
     resume.parseStatus = Object.keys(resume.extracted).length ? "local" : resume.text ? "unconfigured" : "no_text";
   } catch {
-    if (extension === "txt") return null;
+    if (mime === "text/plain") return null;
   }
   if (resume.text && aiConfiguration().key) {
     try {

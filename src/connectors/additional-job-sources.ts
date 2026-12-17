@@ -53,7 +53,7 @@ async function employerJobs(board: string, company: string, role: string, locati
   }));
 }
 
-export async function searchAdditionalSources(role: string, location: string, skills = "", scraper?: { enabled: boolean; reserve: () => Promise<boolean> }) {
+export async function searchAdditionalSources(role: string, location: string, skills = "", scraper?: { enabled: boolean; reserve: () => Promise<boolean> }, freeOnly = false) {
   const [boards, portalResults, indianApi, scraperResults] = await Promise.all([
     Promise.all(employers.map(async ([board, company]) => {
       try {
@@ -94,7 +94,7 @@ export async function searchAdditionalSources(role: string, location: string, sk
         return { portal, configured: true, status: "Search temporarily unavailable", jobs: [] };
       }
     })),
-    searchIndianApiJobs(role, skills),
+    freeOnly ? { provider: "IndianAPI", configured: false, status: "Skipped", jobs: [] } : searchIndianApiJobs(role, skills),
     scraper?.enabled ? Promise.all(portalSearchLinks(role, location).map(target => scrapeJobSearch(target, scraper.reserve))) : Promise.resolve([]),
   ]);
   const providerJobs = indianApi.jobs.map(job => ({ ...normalize("IndianAPI", job), minimumYears: job.minimumYears ?? postingDetails(job.description).minimumYears }));

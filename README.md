@@ -2,12 +2,22 @@
 
 NextRole helps candidates find roles that fit their experience and decide where to focus application effort. It combines private resume/profile storage, job discovery, explained shortlist priorities, and application tracking.
 
+## Vercel deployment
+
+Configure production with a dedicated MongoDB Atlas database user, `MONGODB_URI`, `CRON_SECRET` and a separate `SIGNUP_CODE`. Give only the invitation code to new members. Existing members can still sign in by email. New accounts use unique lowercase usernames and email addresses. Passwords are bcrypt hashes.
+
+The daily job at 02:00 UTC scans accounts in batches of three. Matching records expire after seven days and are checked against current preferences when displayed. Application records remain separate. Set `NVIDIA_API_KEY` to enable hosted tailoring when saving a match. This sends extracted resume text, profile fields and job details to the provider. Keyword tailoring is the fallback.
+
+Original files are stored as Base64 with their account ID, alongside extracted text for search. Base64 is an encoding and provides no confidentiality. Protect database access and use owner-scoped routes for downloads. Older BSON resume files and text-only letters remain readable. Saving an edited cover letter without an upload replaces its original with a UTF-8 TXT file.
+
+After a production build, `node tests/workspace-isolation.cjs` exercises ten accounts against an isolated temporary database on a local replica set and queries public job feeds.
+
 ## Start locally
 
 1. Install dependencies with `npm ci`.
 2. Configure `.env.local` from `.env.example`. Use a MongoDB replica set or Atlas deployment with access to the app database. The deployment must allow connections from the host.
 3. Run `npm run dev` and open `http://localhost:3000`. The origin in `APP_URL` must match the address in the browser.
-4. Create an account and use Resume Studio to upload a PDF, DOCX, or UTF-8 TXT original up to 5 MB.
+4. Create an account and use Resume Studio to upload a PDF, DOCX, or UTF-8 TXT original up to 4 MB.
 5. Set `AI_API_KEY` and an accessible `AI_MODEL` to extract a professional profile. Resume text is sent to the configured provider during extraction. Existing profile fields take precedence. Set `SMTP_URL` and `MAIL_FROM` to enable reset emails.
 
 ## Phase 1 implementation

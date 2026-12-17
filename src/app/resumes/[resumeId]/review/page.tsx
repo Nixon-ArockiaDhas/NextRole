@@ -15,7 +15,7 @@ export default async function ResumeReview({ params, searchParams }: {
   if (!account) redirect("/login");
   const { resumeId } = await params;
   const { db } = await database();
-  const resume = await db.collection<MasterResume>("masterResumes").findOne({ _id: resumeId, userId: account._id }, { projection: { file: 0 } });
+  const resume = await db.collection<MasterResume>("masterResumes").findOne({ _id: resumeId, userId: account._id }, { projection: { file: 0, base64: 0 } });
   if (!resume) notFound();
   const profile = await db.collection<{ userId: string; fields: Profile }>("userProfiles").findOne({ userId: account._id });
   const fields = profile?.fields ?? {};

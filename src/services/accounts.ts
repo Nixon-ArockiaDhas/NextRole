@@ -8,6 +8,7 @@ import { audit, database } from "./database";
 const sessionCookie = "nextrole_session";
 const sessionDuration = 7 * 24 * 60 * 60;
 const dummyHash = "$2b$12$h8VF0.8PKFSdERqUYmUeBu2QzTk7Czm2P1ZY2AIVB4djqLkjuC3SG";
+export const usernameField = z.string().trim().toLowerCase().regex(/^[a-z0-9][a-z0-9_.-]{2,31}$/);
 export const emailField = z.string().trim().toLowerCase().email().max(254);
 export const passwordField = z.string().min(12).refine((value) => Buffer.byteLength(value) <= 72, "Use a password within 72 bytes.");
 export const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -17,6 +18,7 @@ export interface Account {
   name: string;
   email: string;
   passwordHash: string;
+  username?: string;
   role: "member";
 }
 
@@ -62,21 +64,21 @@ async function setSessionCookie(token: string) {
   });
 }
 
-export async function register(name: string, email: string, password: string) {
+export async function register(name: string, email: string, password: string, username: string) {
   const { client, db } = await database();
   const userId = crypto.randomUUID();
   const passwordHash = await hash(password, 12);
   const token = await client.withSession((session) => session.withTransaction(async () => {
-    await db.collection<Account>("users").insertOne({ _id: userId, name, email, passwordHash, role: "member" }, { session });
+    await db.collection<Account>("users").insertOne({ _id: userId, name, email, username, passwordHash, role: "member" }, { session });
     await audit(userId, "Account created", userId, "USER", session);
     return newSession(userId, session);
   }));
   await setSessionCookie(token);
 }
 
-export async function login(email: string, password: string) {
+export async function login(identity: string, password: string) {
   const { client, db } = await database();
-  const account = await db.collection<Account>("users").findOne({ email });
+  const account = await db.collection<Account>("users").findOne(identity.includes("@") ? {email: identity} : {username: identity});
   if (!(await compare(password, account?.passwordHash ?? dummyHash)) || !account) return false;
   const token = await client.withSession((session) => session.withTransaction(async () => {
     await audit(account._id, "Signed in", account._id, "USER", session);

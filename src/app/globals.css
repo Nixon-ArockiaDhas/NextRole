@@ -369,3 +369,14 @@ input[type="file"] { max-width: 100%; }
 
 .tracked-job-list { list-style: none; padding: 0; display: grid; gap: 20px; }
 .tracked-job-list .stack { margin: 20px 0; }
+
+.inbox-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+.inbox-actions :is(input:not([type=hidden]),select), .letter-text {
+  border:1px solid var(--line); background:white; padding:11px 14px; border-radius:10px; max-width:100%; font:inherit;
+}
+.inbox-actions input:not([type=hidden]) { flex:1 1 250px; min-width:0 }
+.letter-text { width:100%; line-height:1.6 }
+.inbox { display:grid; gap:16px; overflow-wrap:anywhere }
+.inbox summary { cursor:pointer; color:var(--accent-dark) }
+.inbox-actions > strong, .inbox-actions > span { font-size:13px; border-radius:16px; padding:5px 12px; color:var(--accent-dark); background:var(--tint) }
+.inbox-actions > span { background:var(--canvas); color:var(--ink) }

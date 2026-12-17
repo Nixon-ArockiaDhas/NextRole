@@ -7,12 +7,12 @@ export type FitJob = {
 };
 export type FitAssessment = {
   priority: "Review first" | "Worth exploring" | "Lower priority" | "Needs details";
-  rank: number; strengths: string[]; gaps: string[]; unknowns: string[];
+  rank: number; roleMatch: boolean; matchedSkills: string[]; strengths: string[]; gaps: string[]; unknowns: string[];
 };
 
 export const preferenceItems = (value = "") => value.split(/[,;|\n]/).map(item => item.trim()).filter(Boolean);
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9+#.]+/g, " ").trim();
-const contains = (text: string, phrase: string) => (` ${normalize(text)} `).includes(` ${normalize(phrase)} `);
+const contains = (text: string, phrase: string) => (` ${normalize(text).replace(/\.(?=\s|$)/g, "")} `).includes(` ${normalize(phrase)} `);
 const families = [
   { pattern: /\b(?:ui|ux|product|interaction|visual)\b.*\bdesign(?:er)?\b|\bdesign(?:er)?\b.*\b(?:ui|ux|product)\b/i, name: "design" },
   { pattern: /\b(?:front\s*end|full\s*stack|software|web|react)\b.*\b(?:engineer|developer)\b/i, name: "development" },
@@ -78,5 +78,5 @@ export function assessJobFit(job: FitJob, profile: Profile, targetRole: string, 
 
   const priority = !roleMatch || experienceGap || seniorityMismatch || belowExperience ? "Lower priority" : !job.description.trim() ? "Needs details" : matched.length >= 2 && years !== null && job.minimumYears !== null && (!preferredLocations.length || locationMatch) && !remoteUnconfirmed ? "Review first" : "Worth exploring";
   const rank = ({ "Review first": 300, "Worth exploring": 200, "Needs details": 100, "Lower priority": 0 }[priority]) + Math.min(matched.length, 10) + (locationMatch ? 15 : 0);
-  return { priority, rank, strengths, gaps, unknowns };
+  return { priority, rank, roleMatch, matchedSkills: matched, strengths, gaps, unknowns };
 }

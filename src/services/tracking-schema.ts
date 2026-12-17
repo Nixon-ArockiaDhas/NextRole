@@ -1,5 +1,5 @@
 import { z } from "zod";
-export const trackingStatuses = ["Opened", "Applied", "In interview", "Interview closed", "HR discussion", "Closed"] as const;
+export const trackingStatuses = ["Opened", "Applied", "In interview", "Interview closed", "HR discussion", "Offer", "Accepted", "Rejected", "Withdrawn", "Closed"] as const;
 export const trackingId = z.string().regex(/^(?:\d{1,20}|[a-f0-9]{64})$/);
 export const trackedJobInput = z.object({
   title: z.string().trim().min(1).max(300), company: z.string().trim().min(1).max(200),

@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 
 const config: NextConfig = {
+  outputFileTracingExcludes: { "/*": ["./.local/**/*", "./node_modules/@node-llama-cpp/**/*"] },
   poweredByHeader: false,
-  serverExternalPackages: ["pdf-parse", "linkedin-jobs-api", "mailparser"],
+  serverExternalPackages: ["pdf-parse", "linkedin-jobs-api", "mailparser", "node-llama-cpp", "natural"],
   async headers() {
     return [{
       source: "/:path*",

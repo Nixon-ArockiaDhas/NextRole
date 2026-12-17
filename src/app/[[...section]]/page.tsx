@@ -2,7 +2,8 @@ import { scrapestackConfigured } from "../../connectors/scrapestack-jobs";
 import { indianApiConfigured } from "../../connectors/indianapi-jobs";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
-import { RecommendedJobs } from "../../components/recommended-jobs";
+import { Inbox } from "@/components/inbox";
+import { Suspense } from "react";
 import { profileFromResumeText } from "../../services/resume-profile";
 import { composioLinkedInConfigured } from "../../connectors/composio-linkedin";
 import { linkedInSearchConfigured } from "../../connectors/linkedin-search";
@@ -44,17 +45,16 @@ export default async function Workspace({ params, searchParams }: {
   } catch {
     return <Shell path={path} account={null}><Heading title="Workspace unavailable" detail="The database connection timed out. Try again shortly." /><Link href="/login" className="button secondary">Sign in</Link></Shell>;
   }
-  const publicPage = path === "/" || path === "/portals" || path === "/discover";
+  const publicPage = path === "/" || path === "/portals";
   if (!account && !publicPage) redirect("/login");
 
+  if (account && path === "/") redirect("/recommended");
   let profile: Profile = {};
-  let candidateResume: Profile | undefined;
   let events: AuditItem[] = [];
   let resumes: ResumeItem[] = [];
   let resumeCount = 0;
-  let linked: string[] = [];
-  let active = false;
-  let savedJobs: SavedJob[] = [];
+  let trackedCount = 0;
+  let tailoredCount = 0;
   let applications: TrackedApplication[] = [];
   if (account) {
     const { db } = await database();
@@ -65,49 +65,43 @@ export default async function Workspace({ params, searchParams }: {
       events = await db.collection<AuditItem>("auditLogs").find(path === "/audit" && actor ? { ...scope, actor } : scope)
         .sort({ at: -1 }).limit(path === "/" ? 4 : 100).toArray();
     }
-    if (path === "/" || path === "/portals") {
-      linked = await db.collection("jobPortalConnections").distinct<string>("portal", scope);
+    if (path === "/") {
+      [resumeCount, trackedCount, tailoredCount] = await Promise.all([
+        db.collection("masterResumes").countDocuments(scope),
+        db.collection("applications").countDocuments({ ...scope, removed: { $ne: true } }),
+        db.collection("tailoredResumes").countDocuments(scope),
+      ]);
     }
-    if (path === "/") resumeCount = await db.collection("masterResumes").countDocuments(scope);
     if (path === "/resumes") {
       resumes = await db.collection<ResumeItem>("masterResumes")
         .find(scope).project<ResumeItem>({ name: 1, uploadedAt: 1, parseStatus: 1, sha256: 1 })
         .sort({ uploadedAt: -1 }).toArray();
     }
     if (path === "/applications") {
-      applications = await db.collection<TrackedApplication>("applications").find({ ...scope, removed: { $ne: true } }).sort({ updatedAt: -1 }).toArray();
+      const [rawApps, tailoredIds] = await Promise.all([
+        db.collection<TrackedApplication>("applications").find({ ...scope, removed: { $ne: true } }).sort({ updatedAt: -1 }).toArray(),
+        db.collection("tailoredResumes").distinct<string>("sourceId", scope),
+      ]);
+      const tailoredSet = new Set(tailoredIds);
+      applications = rawApps.map((app) => ({ ...app, hasTailoredResume: tailoredSet.has(app.sourceId) }));
     }
-    if (path === "/discover") {
-      savedJobs = await db.collection<SavedJob>("savedLinkedInJobs").find(scope).sort({ savedAt: -1 }).toArray();
-    }
-    if (path === "/recommended") {
-      const latestResume = await db.collection<{ userId: string; text: string; extracted?: Profile }>("masterResumes")
-        .find(scope).sort({ uploadedAt: -1 }).project<{ text: string; extracted?: Profile }>({ text: 1, extracted: 1 }).limit(1).next();
-      if (latestResume) candidateResume = { ...profileFromResumeText(latestResume.text ?? ""), ...latestResume.extracted };
-    }
-    if (path === "/profile" || path === "/recommended") profile = (await db.collection<{ fields: Profile }>("userProfiles").findOne(scope))?.fields ?? {};
-    if (path === "/" || path === "/automation") active = (await db.collection<{ active: boolean }>("userPreferences").findOne(scope))?.active ?? false;
+    if (path === "/profile") profile = (await db.collection<{ fields: Profile }>("userProfiles").findOne(scope))?.fields ?? {};
   }
+
+  const archivedSection = (title: string) => <>
+    <Heading title={title} detail="Job-search features have been archived in this workspace." />
+    <section className="panel form-panel">
+      <h2>Focused on tracking & tailored resumes</h2>
+      <p>NextRole now focuses on tracking jobs you paste by URL and rewriting your resume for each role.</p>
+      <Link className="button" href="/applications">Open Tracked Jobs</Link>
+    </section>
+  </>;
 
   let content;
   switch (path) {
-    case "/": content = <Overview account={account} resumeCount={resumeCount} linkedCount={linked.length} events={events} active={active} />; break;
-    case "/portals": {
-      const setup = Object.fromEntries(connectors.flatMap(({ id }) => {
-        const provider = identityProvider(id);
-        return provider ? [[id, Boolean(provider.credentials)]] : [];
-      }));
-      const composioReady = composioLinkedInConfigured();
-      const connection = composioReady && account
-        ? await (await database()).db.collection<{ _id: string; identity?: string }>("composioLinkedInConnections").findOne({ _id: account._id }, { projection: { identity: 1 } })
-        : null;
-      const feedSetup = Object.fromEntries(connectors.map(({ id }) => [id, Boolean(process.env[`${id.toUpperCase()}_JOBS_FEED_URL`]?.trim())]));
-      content = <Portals scraperReady={scrapestackConfigured()} indianApiReady={indianApiConfigured()} feedSetup={feedSetup} composioReady={composioReady} composioLinked={Boolean(connection)} composioIdentity={connection?.identity} signedIn={Boolean(account)} linked={linked} setup={setup} feedback={feedback} selected={typeof query.portal === "string" ? query.portal : undefined} />;
-      break;
-    }
+    case "/": content = <Overview account={account} resumeCount={resumeCount} trackedCount={trackedCount} tailoredCount={tailoredCount} events={events} />; break;
     case "/resumes": content = <ResumeStudio resumes={resumes} feedback={feedback} />; break;
     case "/profile": content = <ProfilePage profile={profile} account={account!} feedback={feedback} />; break;
-    case "/automation": content = <Automation active={active} feedback={feedback} />; break;
     case "/audit": content = <>
       <Heading title="Audit Trail" detail="Recent activity recorded for your workspace." />
       <section className="panel form-panel">
@@ -121,17 +115,48 @@ export default async function Workspace({ params, searchParams }: {
       <Heading title="Settings" detail="Manage your account and session." />
       <Notice {...feedback} />
       <section className="panel form-panel">
-        <h2>Account</h2><p>{account?.email}</p>
+        <h2>Account</h2><p>{account?.username && account.username+" · "}{account?.email}</p>
         <div className="settings-actions"><Link href="/forgot" className="button secondary">Reset password</Link>
           <form action="/api/workspace/logout" method="post"><input type="hidden" name="action" value="logout" /><Button type="submit" className="button">Sign out</Button></form>
         </div>
       </section>
+      <section className="panel form-panel">
+        <h2>Activity</h2>
+        <p>View your workspace audit trail.</p>
+        <Link href="/audit" className="button secondary">Open Audit Trail</Link>
+      </section>
     </>; break;
-    case "/discover": content = <DiscoverJobs signedIn={Boolean(account)} jobs={savedJobs} feedback={feedback} searchConfigured={linkedInSearchConfigured()} selectedJob={typeof query.job === "string" && /^\d{1,20}$/.test(query.job) ? query.job : undefined} />; break;
     case "/applications": content = <ApplicationTracker applications={applications} feedback={feedback} />; break;
-    case "/recommended": content = <RecommendedJobs resume={candidateResume} preferences={profile} query={query} userId={account!._id} feedback={feedback} />; break;
-    case "/cover-letters":
-    case "/notifications": content = <EmptySection path={path} />; break;
+    case "/discover":
+    case "/recommended":
+      content = <>
+        <Heading title="Job matches" detail="Suggested roles exclude tracked jobs and lower-priority matches. Confirm after submitting on the employer’s site." action={<Link className="button secondary" href="/profile">Edit preferences</Link>}/>
+        <Notice {...feedback}/>
+        <Suspense fallback={<section className="panel form-panel" role="status">Checking job boards against your profile…</section>}><Inbox userId={account!._id}/></Suspense>
+      </>;
+      break;
+    case "/cover-letters": {
+      const {db} = await database();
+      const letter = await db.collection("letters").findOne({userId:account!._id},{projection:{text:1,name:1}});
+      content = <>
+        <Heading title="Cover letter" detail="Use your own writing to rank matches and prepare a draft when you save a role."/>
+        <Notice {...feedback}/>
+        <form className="panel form-panel stack" method="post" encType="multipart/form-data" action="/api/workspace/letter">
+          {letter && <a className="button secondary" href="/api/workspace/download/cover-letter">Download {letter.name || "cover-letter.txt"}</a>}
+          <label>Upload PDF, DOCX or TXT · up to 4 MB<input type="file" name="file" accept=".pdf,.docx,.txt"/></label>
+          <p>A file replaces the text below. Saving text alone replaces the original with a TXT file. Leave both blank to remove your letter. Saved drafts stay with their applications.</p>
+          <label>Letter template<textarea className="letter-text" name="text" rows={15} maxLength={15000} defaultValue={letter?.text || ""}/></label>
+          <p>{"Use {company}, {title} and {skills} for automatic substitutions. Remove references to previous employers you applied to."}</p>
+          <Button className="button" type="submit">Save cover letter</Button>
+        </form>
+      </>;
+      break;
+    }
+    case "/portals":
+    case "/automation":
+    case "/notifications":
+      content = archivedSection(allNavigation.find(([url]) => url === path)?.[1] ?? "Archived");
+      break;
     default: notFound();
   }
   return <Shell path={path} account={account}>{content}</Shell>;

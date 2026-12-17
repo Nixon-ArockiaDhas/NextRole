@@ -32,7 +32,9 @@ export function postingDetails(content: string) {
   };
 }
 
-export async function searchEmployerJobs(role: string, technicalSkills: string) {
+// Share only public feed data within a scheduled run. Ranking remains per account.
+export type BoardCache = Map<string, Promise<unknown[]>>;
+export async function searchEmployerJobs(role: string, technicalSkills: string, cache?: BoardCache) {
   const boards = [...new Map((process.env.GREENHOUSE_JOB_BOARDS || defaultBoards).split(",")
     .flatMap(entry => {
       const [token, company] = entry.split(":").map(part => part.trim());
@@ -45,12 +47,14 @@ export async function searchEmployerJobs(role: string, technicalSkills: string) 
     const endpoint = `https://boards-api.greenhouse.io/v1/boards/${board}/jobs`;
     async function load(url: string) {
       const response = await fetch(url, {
-        next: { revalidate: 900 }, signal: AbortSignal.timeout(7000), redirect: "error",
+        ...(cache || url.includes("content=true") ? {cache: "no-store" as const} : {next:{revalidate:900}}), signal: AbortSignal.timeout(7000), redirect: "error",
       });
       if (!response.ok) throw new Error("Employer feed unavailable");
       return feedSchema.parse(await response.json()).jobs;
     }
-    const listings = await load(`${endpoint}?content=true`).catch(() => load(endpoint));
+    const feed = cache?.get(endpoint) ?? load(`${endpoint}?content=true`).catch(() => load(endpoint));
+    cache?.set(endpoint,feed);
+    const listings = await feed;
     return listings.flatMap(raw => {
       const parsed = jobSchema.safeParse(raw);
       if (!parsed.success) return [];

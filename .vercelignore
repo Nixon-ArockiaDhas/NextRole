@@ -1,0 +1,12 @@
+.local
+.env*
+*.env
+*.gguf
+*.log
+*.tsbuildinfo
+.DS_Store
+agent
+tests
+browser-connector
+*.pem
+*.key

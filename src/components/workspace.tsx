@@ -18,14 +18,14 @@ import type { Account } from "../services/accounts";
 
 export const allNavigation = [
   ["/", "Overview", LayoutDashboard],
-  ["/recommended", "My Job Shortlist", Sparkles],
+  ["/recommended", "Job matches", Sparkles],
   ["/resumes", "Resume Studio", FileText],
   ["/discover", "Discover Jobs", Compass], ["/applications", "Tracked Jobs", BriefcaseBusiness],
   ["/cover-letters", "Cover Letters", Mail], ["/portals", "Job Portals", Network],
   ["/notifications", "Notifications", Bell], ["/automation", "Automation Center", Zap], ["/audit", "Audit Trail", History],
   ["/profile", "My Profile", UserRound], ["/settings", "Settings", Settings],
 ] as const;
-export const navigation = ["/", "/recommended", "/applications", "/resumes", "/profile", "/settings"].map(path => allNavigation.find(([url]) => url === path)!);
+export const navigation = ["/recommended", "/applications", "/resumes", "/cover-letters", "/profile", "/settings"].map(path => allNavigation.find(([url]) => url === path)!);
 
 const api = "/api/workspace";
 const clock = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
@@ -48,7 +48,7 @@ export function Shell({ path, account, children }: { path: string; account: Acco
       <Brand />
       <nav aria-label="Workspace">
         {navigation.map(([url, label, Icon], index) => <div key={url}>
-          {[0, 3, 4].includes(index) && <p className="nav-label">{({ 0: "Workspace", 3: "Resume", 4: "Account" })[index as 0 | 3 | 4]}</p>}
+          {[0, 2, 4].includes(index) && <p className="nav-label">{({ 0: "Workspace", 2: "Documents", 4: "Account" })[index as 0 | 2 | 4]}</p>}
           <Link href={url} className={url === path ? "nav-link selected" : "nav-link"} aria-current={url === path ? "page" : undefined}><Icon size={17} />{label}</Link>
         </div>)}
       </nav>
@@ -76,6 +76,7 @@ export function Auth({ mode, token, feedback }: { mode: "login" | "register" | "
       <h1>{titles[mode]}</h1>
       <Notice {...feedback} />
       {mode === "reset" && !token ? <Link className="button" href="/forgot">Request a reset link</Link> : <form action={`${api}/${mode}`} method="post" className="stack">
+        {mode === "register" && process.env.VERCEL && <label>Workspace invitation code<Input type="password" name="invite" autoComplete="off" required /></label>}
         {mode === "register" && <label>Full name<Input name="name" autoComplete="name" maxLength={100} required /></label>}
         {mode !== "reset" && <label>Email address<Input type="email" name="email" autoComplete="email" required /></label>}
         {mode === "reset" && <input type="hidden" name="token" value={token} />}
@@ -102,28 +103,28 @@ export function Activity({ events }: { events: AuditItem[] }) {
   </li>)}</ul> : <p className="inline-empty">Workspace activity will appear here.</p>;
 }
 
-export function Overview({ account, resumeCount, linkedCount, events, active }: { account: Account | null; resumeCount: number; linkedCount: number; events: AuditItem[]; active: boolean }) {
+export function Overview({ account, resumeCount, trackedCount = 0, tailoredCount = 0, events }: { account: Account | null; resumeCount: number; trackedCount?: number; tailoredCount?: number; linkedCount?: number; events: AuditItem[]; active?: boolean }) {
   return <>
-    <Heading title="Find your next fit" detail="Focus your search on roles that match your experience and goals." action={<Link className="button secondary" href="/recommended">Open my shortlist <ArrowUpRight size={16} /></Link>} />
+    <Heading title="Find your next role" detail="Compare jobs across boards and track every application." action={<Link className="button secondary" href="/applications">Open tracked jobs <ArrowUpRight size={16} /></Link>} />
     <section className="hero">
       <div className="hero-body">
-        <span className="hero-status"><span />{!account ? "Workspace preview" : active ? "Job search active" : "Job search paused"}</span>
-        <h2>{account ? `Welcome, ${account.name.split(" ")[0]}.` : "Your next role starts here."}</h2>
-        <p>{account ? resumeCount ? "Find relevant roles, understand the fit, and decide where to spend your application effort." : "Upload your master resume to start building your professional profile." : "Find roles that fit your experience. See why they match, what is missing, and what to check before applying."}</p>
-        <Link className="button white" href={account ? resumeCount ? "/recommended" : "/resumes" : "/register"}>{account ? resumeCount ? "Find my matches" : "Upload resume" : "Create workspace"} <ArrowRight size={17} /></Link>
+        <span className="hero-status"><span />{account ? "Workspace ready" : "Workspace preview"}</span>
+        <h2>{account ? `Welcome, ${account.name.split(" ")[0]}.` : "Tailor every application."}</h2>
+        <p>{account ? resumeCount ? "Add a job posting URL in Tracked Jobs to scrape its requirements, rewrite your resume with AI, and export as PDF or DOCX." : "Upload your master resume in Resume Studio, then add job URLs to tailor your resume for each role." : "Upload your resume and cover letter to discover matching roles, prepare drafts and follow applications through interviews and offers."}</p>
+        <Link className="button white" href={account ? resumeCount ? "/applications" : "/resumes" : "/register"}>{account ? resumeCount ? "Add & track a job" : "Upload master resume" : "Create workspace"} <ArrowRight size={17} /></Link>
       </div>
       <div className="hero-graphic pointer-events-none" aria-hidden="true"><div className="orbit outer" /><div className="orbit middle" /><div className="orbit inner" /><div className="orbit-center"><Radar size={53} strokeWidth={1.3} /></div><span className="point p1 pointer-events-none" /><span className="point p2" /><span className="point p3" /></div>
     </section>
     <div className="metrics">
-      {([[Target, "Job shortlist", "Ranked with reasons and gaps"], [ClipboardList, "Applications", "Track your next steps"], [FileText, "Master resumes", "Private document library"], [Network, "Connected portals", "Linked portal accounts"]] as const).map(([Icon, label, detail], index) => <article key={label} className="panel metric">
+      {([[ClipboardList, "Tracked jobs", "Roles saved from URLs"], [Sparkles, "Tailored resumes", "Rewritten for specific jobs"], [FileText, "Master resumes", "Private document library"], [UserRound, "Profile", "Core candidate details"]] as const).map(([Icon, label, detail], index) => <article key={label} className="panel metric">
         <span className={`tile-icon metric-icon tone-${index}`}><Icon size={19} /></span>
-        <p>{label}</p><strong>{index === 2 ? resumeCount : index === 3 ? linkedCount : <Link href={index === 0 ? "/recommended" : "/applications"}>{index === 0 ? "Explore" : "View"}</Link>}</strong><small>{detail}</small>
+        <p>{label}</p><strong>{index === 0 ? trackedCount : index === 1 ? tailoredCount : index === 2 ? resumeCount : <Link href="/profile">Edit</Link>}</strong><small>{detail}</small>
       </article>)}
     </div>
     <div className="overview-grid">
       <section className="panel lower-panel">
-        <div className="panel-heading"><div><h2>A focused search</h2><p>Start with your experience and the work you want.</p></div><Link href="/recommended" className="text-link">Find matches <ArrowRight size={15} /></Link></div>
-        <div className="empty"><span className="tile-icon"><Compass size={22} /></span><h3>Your experience → your preferences → your shortlist</h3><p>Upload a resume, set your target role, and compare opportunities with clear reasons and gaps.</p><Link href="/profile" className="text-link">Set job preferences <ArrowRight size={15} /></Link></div>
+        <div className="panel-heading"><div><h2>How it works</h2><p>From discovery to offer.</p></div><Link href="/applications" className="text-link">Tracked jobs <ArrowRight size={15} /></Link></div>
+        <div className="empty"><span className="tile-icon"><Sparkles size={22} /></span><h3>Resume → Matches → Applications</h3><p>Review the skills and requirements for each match and save roles to prepare application materials.</p><Link href="/resumes" className="text-link">Manage master resumes <ArrowRight size={15} /></Link></div>
       </section>
       <section className="panel lower-panel">
         <div className="panel-heading"><div><h2>Recent activity</h2><p>Updates from your workspace.</p></div><Link href="/audit" className="text-link">Audit trail <ArrowRight size={15} /></Link></div>
@@ -203,7 +204,7 @@ export function ResumeStudio({ resumes, feedback }: { resumes: ResumeItem[]; fee
     <Heading title="Resume Studio" detail="Upload and download your read-only master resumes." action={<Link className="button secondary" href="/recommended">See recommended jobs</Link>} />
     <Notice {...feedback} />
     <section className="panel form-panel">
-      <span className="tile-icon"><UploadCloud size={22} /></span><h2>Upload a master resume</h2><p>PDF, DOCX or TXT. Up to 5 MB. Each upload fills available blank profile fields. AI parsing is paused while we focus on the Python scraper; text extraction runs locally.</p>
+      <span className="tile-icon"><UploadCloud size={22} /></span><h2>Upload a master resume</h2><p>PDF, DOCX or TXT. Up to 4 MB. Each upload fills available blank profile fields. Your original is saved in your account.</p>
       <form action={`${api}/upload`} method="post" encType="multipart/form-data" className="upload-form">
         <label>Resume file<Input type="file" name="resume" accept=".pdf,.docx,.txt" required /></label>
         <Button className="button" type="submit">Save original <UploadCloud size={17} /></Button>
@@ -232,7 +233,7 @@ export function ProfilePage({ profile, account, feedback }: { profile: Profile; 
       {[["Personal information", 0, 8], ["Professional information", 8, 24], ["Job preferences", 24, 35]].map(([title, start, end]) => <section key={title} className="panel form-panel">
         <h2>{title}</h2>
         {title === "Job preferences" && <p>Put your primary target title first. Separate titles, locations, and exclusions with commas. Your shortlist uses these preferences without changing the experience in your resume. Include currency and period for salary, and days for notice period.</p>}
-        <div className="field-grid">{Object.entries(profileFields).slice(Number(start), Number(end)).map(([key, label]) =>
+        <div className="field-grid">{Object.entries(profileFields).slice(Number(start), Number(end)).filter(([key]) => key !== "username").map(([key, label]) =>
           <label key={key}>{label}<Input name={key} maxLength={2000} defaultValue={profile[key as Field] ?? (key === "name" ? account.name : key === "email" ? account.email : "")} /></label>)}</div>
       </section>)}
       <Button className="button" type="submit">Save profile <ArrowRight size={16} /></Button>
@@ -315,31 +316,72 @@ export interface TrackedApplication {
   sourceId: string;
   title: string;
   company: string;
+  location?: string;
   status: string;
   updatedAt: Date;
   url?: string;
   interviewLevel?: string;
+  board?: string;
+  appliedAt?: Date;
+  hasTailoredResume?: boolean;
 }
 
 export function ApplicationTracker({ applications, feedback }: { applications: TrackedApplication[]; feedback: Feedback }) {
   return <>
-    <Heading title="Tracked Jobs" detail="Jobs you opened. What’s the current status? Update it here as you progress." />
+    <Heading title="Tracked Jobs" detail="Review saved matches, edit your drafts and record interviews, offers and outcomes." />
     <Notice {...feedback} />
     <section className="panel form-panel">
+      <div className="panel-head"><h2>Add a job by URL</h2></div>
+      <form className="stack" method="post" action={`${api}/add-job-url`}>
+        <div className="upload-form">
+          <label style={{ flex: 2 }}>
+            Job posting URL
+            <Input name="url" type="url" placeholder="https://boards.greenhouse.io/... or any job link" maxLength={2048} required />
+          </label>
+          <Button className="button" type="submit">Scrape & Track Job <ArrowRight size={16} /></Button>
+        </div>
+        <details>
+          <summary style={{ cursor: "pointer", fontSize: "0.9rem" }}>Optional: override title, company, or paste description manually</summary>
+          <div className="stack" style={{ marginTop: "12px" }}>
+            <div className="upload-form">
+              <label>Job title (optional)<Input name="title" maxLength={300} placeholder="Auto-detected from page" /></label>
+              <label>Company (optional)<Input name="company" maxLength={200} placeholder="Auto-detected from page" /></label>
+              <label>Location (optional)<Input name="location" maxLength={160} placeholder="Auto-detected from page" /></label>
+            </div>
+            <label className="stack">
+              <span>Job description (optional — if the site blocks scraping)</span>
+              <textarea name="description" rows={4} maxLength={25000} placeholder="Leave blank to auto-scrape from the URL…" style={{ width: "100%", padding: "10px 12px", borderRadius: "10px", border: "1px solid var(--border, #d8dee9)", fontFamily: "inherit", fontSize: "0.9rem" }} />
+            </label>
+          </div>
+        </details>
+      </form>
+    </section>
+    <section className="panel form-panel">
+      <div className="panel-head"><h2>Your Tracked Jobs ({applications.length})</h2></div>
       {applications.length ? <ul className="tracked-job-list">{applications.map(application => <li key={application.sourceId} className="job-board-card">
-        <h2>{application.title}</h2><p>{application.company} · {application.status}{application.interviewLevel ? ` · ${application.interviewLevel}` : ""}</p>
-        <small>Updated {clock.format(application.updatedAt)}</small>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "12px", flexWrap: "wrap" }}>
+          <div>
+            <h2>{application.title}</h2>
+            <p>{application.company}{application.location ? ` · ${application.location}` : ""} · {application.board || (application.url ? URL.parse(application.url)?.hostname : "Manual")} · {application.status}{application.interviewLevel ? ` · ${application.interviewLevel}` : ""}</p>
+            <small>{application.appliedAt && "Applied "+clock.format(application.appliedAt)+" · "}Updated {clock.format(application.updatedAt)}{application.hasTailoredResume ? " · Tailored resume ready" : ""}</small>
+          </div>
+          <Link className="button" href={`/applications/${application.sourceId}`}>
+            <Sparkles size={15} /> View application
+          </Link>
+        </div>
         <form className="stack" method="post" action={`${api}/application-status`}>
           <input type="hidden" name="sourceId" value={application.sourceId} />
           <label>Current status<NativeSelect name="status" defaultValue={trackingStatuses.includes(application.status as typeof trackingStatuses[number]) ? application.status : "Opened"}>
             {trackingStatuses.map(status => <option key={status}>{status}</option>)}
           </NativeSelect></label>
           <label>Interview round / level (required for “In interview”)<Input name="interviewLevel" defaultValue={application.interviewLevel || ""} maxLength={80} placeholder="Round 1, technical round, final round…" /></label>
-          <Button className="button" type="submit">Save status</Button>
+          <Button className="button secondary" type="submit">Save status</Button>
         </form>
-        <div className="upload-form"><a className="button secondary compact" target="_blank" rel="noreferrer" href={application.url || `https://www.linkedin.com/jobs/view/${application.sourceId}/`}>Open job ↗</a>
-        <form method="post" action={`${api}/remove-tracking`}><input type="hidden" name="sourceId" value={application.sourceId} /><Button className="button secondary compact" type="submit">Not interested · Remove from tracking</Button></form></div>
-      </li>)}</ul> : <p>No tracked jobs yet. Click “View job” in <Link href="/recommended">My Job Shortlist</Link> to start.</p>}
+        <div className="upload-form">
+          {application.url && <a className="button secondary compact" target="_blank" rel="noreferrer" href={application.url}>Open job ↗</a>}
+          <form method="post" action={`${api}/remove-tracking`}><input type="hidden" name="sourceId" value={application.sourceId} /><Button className="button secondary compact" type="submit">Remove from tracking</Button></form>
+        </div>
+      </li>)}</ul> : <p>Save a role in Job matches or paste a job URL above to get started.</p>}
     </section>
   </>;
 }

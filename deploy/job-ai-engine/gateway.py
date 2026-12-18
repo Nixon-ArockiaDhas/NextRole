@@ -76,7 +76,10 @@ class Handler(BaseHTTPRequestHandler):
                 payload = json.dumps(prepare(self.path, json.loads(self.rfile.read(size)))).encode()
             except (ValueError, TypeError, AttributeError):
                 return self.reply(400, dict(error='Invalid request'))
-        if not SLOT.acquire(blocking=False):
+        # Listing installed models does not load a model and must remain available
+        # while CPU inference holds the single inference slot.
+        inference = self.path != '/api/tags'
+        if inference and not SLOT.acquire(blocking=False):
             return self.reply(503, dict(error='Engine busy'))
         try:
             request = Request('http://127.0.0.1:11434'+self.path, data=payload,
@@ -86,7 +89,8 @@ class Handler(BaseHTTPRequestHandler):
         except (HTTPError, URLError, TimeoutError, ValueError):
             self.reply(502, dict(error='Model request could not finish'))
         finally:
-            SLOT.release()
+            if inference:
+                SLOT.release()
 
 
 if __name__ == '__main__':

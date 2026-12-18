@@ -31,7 +31,7 @@ export const maxDuration = 300;
 
 export async function GET(_request: NextRequest, context: Context) {
   const [action, id, extra] = (await context.params).action ?? [];
-  if (action !== "download" || !id || extra) return new Response(null, { status: 404 });
+  if (!["download", "preview"].includes(action || "") || !id || extra) return new Response(null, { status: 404 });
   try {
     const account = await currentAccount();
     if (!account) return new Response(null, { status: 401, headers: privateHeaders });
@@ -47,7 +47,8 @@ export async function GET(_request: NextRequest, context: Context) {
     await client.withSession(session => audit(account._id, letter ? "Cover letter downloaded" : "Master resume downloaded", id, "USER", session));
     const name = (document.name || "cover-letter.txt").replace(/[^a-zA-Z0-9 ._-]/g, "_");
     return new Response(new Uint8Array(bytes), { headers: {
-      ...privateHeaders, "Content-Type": document.mime || "text/plain", "Content-Disposition": `attachment; filename="${name}"`,
+      ...privateHeaders, "Content-Type": document.mime || "text/plain", "Content-Disposition": `${action === "preview" ? "inline" : "attachment"}; filename="${name}"`,
+      ...(action === "preview" ? {"X-Frame-Options":"SAMEORIGIN", "Content-Security-Policy":"frame-ancestors 'self'; object-src 'none'"} : {}),
     } });
   } catch {
     return new Response("Workspace storage is unavailable.", { status: 503, headers: privateHeaders });
@@ -184,7 +185,7 @@ export async function POST(request: NextRequest, context: Context) {
       const file = form.get("resume");
       const status = file instanceof File ? await uploadResume(userId, file) : null;
       if(status && process.env.AI_PROVIDER === "ollama")after(()=>processNextAiTask(userId));
-      if (!status) return feedback(path, "Choose a valid PDF, DOCX or TXT file up to 4 MB.", "error");
+      if (!status) return feedback(path, "Choose a PDF or TXT up to 4 MB, or a PNG, JPEG or WebP image up to 2 MB.", "error");
       const message = {
         parsed: "Original saved. Extracted details were used to fill blank profile fields.",
         local: "Original saved. Available details were used to fill blank profile fields.",
@@ -392,6 +393,7 @@ export async function POST(request: NextRequest, context: Context) {
         );
         await audit(userId, "Professional profile updated", userId, "USER", session);
       }));
+      await db.collection<{_id:string;userId?:string}>("matchSnapshots").deleteMany({$or:[{_id:userId},{userId}]});
       return feedback(path, "Profile updated.", "success");
     }
     if (action === "automation") {

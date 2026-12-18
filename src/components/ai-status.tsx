@@ -1,3 +1,4 @@
+import { Card } from "@/components/ui/card";
 import {EngineConnection} from "./engine-connection";
 import {ResumeParseProgress} from "./resume-parse-progress";
 import { database } from "@/services/database";
@@ -19,7 +20,7 @@ export async function AiStatus({ userId, compact = false }: { userId: string; co
     return task ? <ResumeParseProgress key={String(task._id)} taskId={String(task._id)} initialState={task.state} resumeId={task.resumeId}/> : null;
   }
   return (
-    <section className="panel form-panel">
+    <Card className="panel form-panel">
       <h2>AI processing</h2>
       <p>
         {config.key
@@ -45,6 +46,6 @@ export async function AiStatus({ userId, compact = false }: { userId: string; co
           ))}
         </ul>
       )}
-    </section>
+    </Card>
   );
 }

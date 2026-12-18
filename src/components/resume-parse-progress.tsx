@@ -1,4 +1,6 @@
 "use client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,7 +43,7 @@ export function ResumeParseProgress({ taskId, initialState = "queued", resumeId 
     <div className="resume-progress-top"><span className="resume-progress-symbol">{done ? <CheckCircle2 size={23}/> : failed || delayed ? <AlertCircle size={23}/> : <Loader2 size={23} className="resume-spin"/>}</span><div className="resume-progress-copy"><h2>{title}</h2><p>{detail}</p></div>
       <div className="resume-progress-actions">
       {failed && <Link className="resume-manual-link" href="/profile">Enter manually</Link>}
-      {done ? <Link className="button secondary" href="/profile">Review profile <ArrowRight size={16}/></Link> : failed && resumeId ? <form action="/api/workspace/fill-profile" method="post"><input type="hidden" name="resumeId" value={resumeId}/><button className="button secondary" type="submit"><RotateCcw size={15}/> Retry</button></form> : null}
+      {done ? <Link className="button secondary" href="/profile">Review profile <ArrowRight size={16}/></Link> : failed && resumeId ? <form action="/api/workspace/fill-profile" method="post"><Input type="hidden" name="resumeId" value={resumeId}/><Button className="button secondary" type="submit"><RotateCcw size={15}/> Retry</Button></form> : null}
       </div>
     </div>
     {active && <ol className="resume-steps" aria-label="Resume progress">

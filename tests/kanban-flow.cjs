@@ -1,0 +1,15 @@
+// Run only against the isolated local test instance (see README).
+const assert=require('node:assert/strict');const {MongoClient}=require('mongodb');const {randomUUID}=require('node:crypto');
+(async()=>{
+ const base='http://127.0.0.1:3001';const client=new MongoClient('mongodb://127.0.0.1:27017/?replicaSet=nextrole-local',{serverSelectionTimeoutMS:5000});let owned=false;
+ try{await client.connect();const db=client.db('nextrole_ui_verify');assert.equal((await db.listCollections().toArray()).length,0,'Use an empty isolated test database');owned=true;
+ const email='kanban-'+Date.now()+'@example.invalid';const registered=await fetch(base+'/api/workspace/register',{method:'POST',headers:{Origin:base,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({email,password:'Temporary-verification-only-42!',name:'Kanban verification',username:'verify_'+Date.now().toString(36),invite:'Spacebar'}),redirect:'manual'});
+ assert.equal(registered.status,303);assert.ok(!registered.headers.get('location').includes('error='));const cookie=registered.headers.getSetCookie().find(c=>c.startsWith('nextrole_session=')).split(';')[0];const user=await db.collection('users').findOne({email});assert.ok(user);
+ const sourceId='a'.repeat(64),otherId='b'.repeat(64),otherUser=randomUUID();await db.collection('applications').insertMany([{userId:user._id,sourceId,title:'Verification role',company:'Isolated check',status:'Opened',updatedAt:new Date(),removed:false},{userId:otherUser,sourceId:otherId,status:'Opened',updatedAt:new Date(),removed:false}]);
+ const move=(id,status,interviewLevel='',origin=base,authenticated=true)=>fetch(base+'/api/applications/'+id+'/status',{method:'PATCH',headers:{Origin:origin,'Content-Type':'application/json',...(authenticated?{Cookie:cookie}:{})},body:JSON.stringify({status,interviewLevel})});
+ assert.equal((await move(sourceId,'Applied')).status,200);assert.equal((await db.collection('applications').findOne({userId:user._id,sourceId})).status,'Applied');assert.ok((await db.collection('applications').findOne({userId:user._id,sourceId})).appliedAt);
+ assert.equal((await move(sourceId,'In interview')).status,400);assert.equal((await move(sourceId,'In interview','Portfolio review')).status,200);assert.equal((await db.collection('applications').findOne({userId:user._id,sourceId})).interviewLevel,'Portfolio review');
+ assert.equal((await move(otherId,'Applied')).status,409);assert.equal((await db.collection('applications').findOne({userId:otherUser,sourceId:otherId})).status,'Opened');assert.equal((await move(sourceId,'Applied','','https://evil.test')).status,403);assert.equal((await move(sourceId,'Applied','',base,false)).status,401);
+ assert.equal(await db.collection('applicationEvents').countDocuments({userId:user._id}),2);console.log('PASS: persisted Kanban moves, interview validation, applied date, audit history, owner isolation, CSRF, and unauthenticated rejection.');
+ }finally{if(owned)await client.db('nextrole_ui_verify').dropDatabase();await client.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

@@ -1,4 +1,6 @@
 "use client";
+import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import { notify } from "./snackbar";
 
 import { useState } from "react";
@@ -139,7 +141,7 @@ export function ResumeRewriter({
   }
 
   return (
-    <section className="panel form-panel">
+    <Card className="panel form-panel">
       <div className="panel-head">
         <h2>
           <Sparkles size={18} /> Tailored Resume Studio
@@ -417,7 +419,7 @@ export function ResumeRewriter({
               </div>
             );
           })() : (
-            <textarea
+            <Textarea
               aria-label="Tailored Resume Markdown"
               value={content}
               onChange={(e) => setContent(e.target.value)}
@@ -473,6 +475,6 @@ export function ResumeRewriter({
           </div>
         </div>
       )}
-    </section>
+    </Card>
   );
 }

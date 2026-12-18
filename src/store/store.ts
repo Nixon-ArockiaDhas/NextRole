@@ -27,9 +27,12 @@ export const engineApi = createApi({
 export const { useLazyEngineStatusQuery } = engineApi;
 
 // Called by the provider per request/browser tree; never export a singleton store.
+const navigation = createSlice({name:"navigation",initialState:false,reducers:{navigationStarted:()=>true,navigationFinished:()=>false}});
+export const {navigationStarted,navigationFinished}=navigation.actions;
+
 export function makeStore() {
   return configureStore({
-    reducer: { notifications: notifications.reducer, [engineApi.reducerPath]: engineApi.reducer },
+    reducer: { navigation:navigation.reducer, notifications: notifications.reducer, [engineApi.reducerPath]: engineApi.reducer },
     middleware: getDefaultMiddleware => getDefaultMiddleware().concat(engineApi.middleware),
     devTools: process.env.NODE_ENV !== "production",
   });

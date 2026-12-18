@@ -253,3 +253,28 @@ It checks browser mutation origins and rejects missing or malformed session cook
 before private routes render. Route handlers still validate sessions against MongoDB
 and enforce ownership. Private responses disable shared caching; static assets bypass
 Proxy. Signed-out visitors are redirected to login before the workspace overview renders.
+
+### Local redesign (not deployed)
+
+- Job matching serves a private per-user snapshot immediately and refreshes providers
+  after the response. Filters only use published metadata; missing salary/dates are
+  not guessed. ATS match is weighted JD-keyword coverage against the saved resume,
+  not an employer's proprietary ATS result. The JD dialog shows missing terms.
+- Profile opens in view mode. `?edit=1` opens the existing save form; the Resumes tab
+  previews owner-scoped PDF/image originals through a private inline endpoint.
+- Kanban uses the original application states and scrape-by-URL form. Drag/drop and
+  the accessible status selector persist through an authenticated, owner-scoped API.
+- PDF resume processing renders up to six pages to bounded image payloads and lets
+  Qwen perform all reading and field extraction. No `getText` or heuristic resume
+  field pass runs on PDF uploads. Existing originals remain available. New DOCX
+  resumes must be exported to PDF first; TXT and PNG/JPEG/WebP are supported.
+- The purple top bar and streaming skeletons provide immediate navigation feedback.
+
+Kanban integration check (isolated data): start the production build on port 3001
+with `MONGODB_URI=mongodb://127.0.0.1:27017/?replicaSet=nextrole-local`,
+`MONGODB_DB=nextrole_ui_verify`, `APP_URL=http://127.0.0.1:3001`, and
+`SIGNUP_CODE=Spacebar`, then run `node tests/kanban-flow.cjs`. The script requires
+an empty dedicated database, verifies status persistence and access controls, then
+removes only that disposable database. No real user applications are used.
+
+Country-aware local discovery now uses separate per-user search caches and passes submitted titles and locations to public sources. Naukri/Foundit are India-specific; Indeed and Glassdoor links use regional domains. We Work Remotely RSS is attributed and linked to the original posting. Restricted portals require a configured feed or browser import; direct search links are not imported results. Ollama embedding ranking is attempted during refresh and reports a fallback if the remote engine is unavailable. Lightning Always on is deliberately disabled because it requires a paid Studio. AventIQ's resume NER model requires text input and has not replaced image-based Qwen parsing.

@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { useLazyEngineStatusQuery } from "@/store/store";
 import { notify } from "./snackbar";
 export function EngineConnection() {
@@ -22,9 +23,9 @@ export function EngineConnection() {
   }
   return (
     <div className="stack">
-      <button className="button secondary" disabled={busy} onClick={check}>
+      <Button className="button secondary" disabled={busy} onClick={check}>
         {busy ? "Checking…" : "Check AI connection"}
-      </button>
+      </Button>
       {status && (
         <div>
           <p>Connection · {status.state.replaceAll("-", " ")}</p>

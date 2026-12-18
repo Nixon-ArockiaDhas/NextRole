@@ -7,13 +7,13 @@ const privatePages = /^\/(recommended|applications|resumes|profile|settings|cove
 export function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const workspaceAction = path.startsWith("/api/workspace/") ? path.slice("/api/workspace/".length) : null;
-  const browserApi = workspaceAction !== null || /^\/api\/(applications|portals|composio)(\/|$)/.test(path);
+  const browserApi = workspaceAction !== null || /^\/api\/(applications|portals|composio|matches|job-details)(\/|$)/.test(path);
   // Token-authenticated engine registration and cron endpoints retain their own authentication.
   if (browserApi && !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
       request.headers.get("origin") !== applicationOrigin(request)) {
     return new NextResponse("Request origin is not allowed.", { status: 403, headers: { "Cache-Control": "no-store" } });
   }
-  const privateApi = /^\/api\/(applications|portals|composio)(\/|$)/.test(path) ||
+  const privateApi = /^\/api\/(applications|portals|composio|matches|job-details)(\/|$)/.test(path) ||
     /^\/api\/ai\/(status|tasks)(\/|$)/.test(path) ||
     (workspaceAction !== null && !publicAuth.has(workspaceAction));
   const privatePage = path === "/" || privatePages.test(path);

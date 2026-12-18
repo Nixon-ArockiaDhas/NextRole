@@ -1,3 +1,4 @@
+import {Checkbox} from "@/components/ui/checkbox";
 import { ViewTrackedJob } from "./view-tracked-job";
 import { ProgressiveJobs } from "./progressive-jobs";
 import { SEARCH_LOCATION, matchesSearchLocation } from "../services/search-location";
@@ -26,10 +27,10 @@ export async function RecommendedJobs({ resume, preferences, query, userId, feed
   if (!role && !skills) return <>
     <Heading title="Your job shortlist" detail="Find roles worth your time, with evidence behind every recommendation." />
     <Notice {...feedback} />
-    <section className="panel form-panel">
+    <Card className="panel form-panel">
       <p>Upload a readable resume or add your target role and skills in My Profile to start your shortlist.</p>
       <Link className="button" href="/resumes">Upload resume</Link>{" "}<Link className="button secondary" href="/profile">Set job preferences</Link>
-    </section>
+    </Card>
   </>;
 
   const location = typeof query.place === "string" && query.place.trim() ? query.place.trim().slice(0, 100) : SEARCH_LOCATION;
@@ -94,7 +95,7 @@ export async function RecommendedJobs({ resume, preferences, query, userId, feed
           <summary>Sources searched · {candidates.length} matches before filters</summary>
           <h3>Python public search</h3><p>{python.status}</p><ul>{python.sources.map(source => <li key={source.source}>{source.source} · {source.status} · {source.matched} relevant of {source.scanned} listings</li>)}</ul>
         </details>
-        {matches.length ? <ProgressiveJobs key={`${role}:${location}:${filters.toString()}`}>{matches.map(job => <li key={job.id}><Card className="job-board-card gap-0">
+        {matches.length ? <ProgressiveJobs key={`${role}:${location}:${filters.toString()}`}>{matches.map(job => <li key={job.id}><div className="job-board-card gap-0">
           <div className="job-board-card-header">
             <span className="job-board-company" aria-hidden="true">{job.company.slice(0, 2).toUpperCase()}</span>
             <div><h3>{job.title}</h3><p><strong>{job.company}</strong><span className="job-board-source"><Building2 size={14} aria-hidden="true" />{job.portal}</span><span><MapPin size={15} />{job.location}</span></p></div>
@@ -116,7 +117,7 @@ export async function RecommendedJobs({ resume, preferences, query, userId, feed
             <p>{job.salary ? `${job.salary.currency} ${job.salary.minimum.toLocaleString("en-IN")}–${job.salary.maximum.toLocaleString("en-IN")} per year` : "Annual salary unspecified"}</p></div>
             <ViewTrackedJob title={job.title} company={job.company} url={job.url} />
           </div>
-        </Card></li>)}</ProgressiveJobs> : <div className="job-board-card">
+        </div></li>)}</ProgressiveJobs> : <div className="job-board-card">
           <p role="status">{candidates.length ? `${candidates.length} jobs matched before filters. None meet all the selected filters.` : availableSources > 0 ? "No listings meet your role, skills and experience criteria. Check your experience setting and source details." : "The Python scraper could not read any sources. Check source status above."}</p>
           <Link className="button secondary compact" href={unfilteredUrl}>Reset filters and use profile experience</Link>
         </div>}
@@ -131,7 +132,7 @@ export async function RecommendedJobs({ resume, preferences, query, userId, feed
           <label>Opportunity preference<NativeSelect name="opportunity" defaultValue={opportunity}><option value="">All opportunities</option><option value="remote-or-visa">Remote or visa sponsorship</option></NativeSelect></label>
           <label>Work arrangement<NativeSelect name="workplace" defaultValue={workplace}><option value="">Any arrangement</option><option value="remote">Remote</option><option value="hybrid">Hybrid</option><option value="onsite">On-site</option></NativeSelect></label>
           <label>Your years of experience<Input name="years" type="number" min="0" max="99" defaultValue={years ?? ""} placeholder="Any experience" /></label>
-          <label className="job-board-checkbox"><Input type="checkbox" name="experienceListed" value="yes" defaultChecked={requireExperience} /> Require stated experience</label>
+          <label className="job-board-checkbox"><Checkbox name="experienceListed" value="yes" defaultChecked={requireExperience} /> Require stated experience</label>
           <label>Visa sponsorship<NativeSelect name="visa" defaultValue={visa}><option value="">Any status</option><option value="available">Offered</option><option value="unavailable">Unavailable</option></NativeSelect></label>
           <label>Salary currency<NativeSelect name="currency" defaultValue={currency}><option value="">Any currency</option>{currencies.map(value => <option key={value}>{value}</option>)}</NativeSelect></label>
           <label>Minimum annual salary<Input name="salary" type="number" min="0" max="9999999999" defaultValue={salary ?? ""} placeholder="Choose a currency" /></label>

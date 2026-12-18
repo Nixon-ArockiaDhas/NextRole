@@ -1,3 +1,6 @@
+import {regionLocation,searchScope,type SearchScope} from './job-regions';
+import {matchesSearchLocation} from './search-location';
+import {atsMatch,jobMetadata} from "./ats-match";
 import {createHash} from "node:crypto";
 import {semanticScores} from "./ai/semantic";
 import {
@@ -18,14 +21,14 @@ import {
 import { letterOverlap, listingKey } from "@/services/job-inbox";
 import { validateJobUrl } from "@/services/job-url-scraper";
 import type { MasterResume, Profile } from "@/services/resumes";
-export async function discoverMatches(userId: string, scheduled?: BoardCache) {
+export async function discoverMatches(userId: string, scheduled?: BoardCache, requested:SearchScope={}) {
   const { db } = await database();
   const [resume, prefs, letter, tracked, imports] = await Promise.all([
     db
       .collection<MasterResume>("masterResumes")
       .findOne(
         { userId, text: { $type: "string", $ne: "" } },
-        { sort: { uploadedAt: -1 }, projection: { name: 1, extracted: 1 } },
+        { sort: { uploadedAt: -1 }, projection: { name: 1, extracted: 1, text: 1 } },
       ),
     db.collection<{ fields: Profile }>("userProfiles").findOne({ userId }),
     db.collection("letters").findOne({ userId }, {projection:{text:1}}),
@@ -44,7 +47,9 @@ export async function discoverMatches(userId: string, scheduled?: BoardCache) {
       Object.entries(prefs?.fields ?? {}).filter(([, v]) => v?.trim()),
     ),
   };
-  const roles = preferenceItems(profile.targetTitles);
+  const scope=searchScope(requested);
+  const roles = scope.query?[scope.query]:preferenceItems(profile.targetTitles);
+  const requestedLocation=regionLocation(scope)||preferenceItems(profile.targetLocations)[0]||"";
   if (!roles.length && defaultSearchRole(profile))
     roles.push(defaultSearchRole(profile));
   const skills = [
@@ -65,7 +70,7 @@ export async function discoverMatches(userId: string, scheduled?: BoardCache) {
     searchLeverJobs(role, skills),
     searchAdditionalSources(
       roles[0] || role,
-      preferenceItems(profile.targetLocations)[0] || "",
+      requestedLocation,
       "",
       undefined,
       true,
@@ -116,7 +121,8 @@ export async function discoverMatches(userId: string, scheduled?: BoardCache) {
   const seen = new Map<string, Set<string>>();
   const live = new Set(listings.map((j) => listingKey(j.url)));
   const jobs = [...listings, ...previous.map((row) => row.job)]
-    .flatMap((job) => {
+    .flatMap((sourceJob) => {
+      const job={...sourceJob,description:postingDetails(sourceJob.description).description};
       const url = validateJobUrl(job.url);
       if (
         url?.protocol !== "https:" ||
@@ -145,6 +151,11 @@ export async function discoverMatches(userId: string, scheduled?: BoardCache) {
           url: url.href,
           description: job.description.slice(0, 18000),
           fit,
+          ats: atsMatch(resume?.text?.trim() || (Object.keys(resume?.extracted || {}).length ? JSON.stringify(resume?.extracted) : ""), job.description),
+          ...jobMetadata(job.description,job.location,job.salary,job.remote),
+          minimumYears: job.minimumYears,
+          postedAt: (job as {postedAt?:string;updatedAt?:string}).postedAt || (job as {updatedAt?:string}).updatedAt || null,
+          dateLabel: (job as {postedAt?:string}).postedAt ? "Posted" : (job as {updatedAt?:string}).updatedAt ? "Updated" : "",
           overlap,
           sources,
           status: String(app?.status || ""),
@@ -160,14 +171,15 @@ export async function discoverMatches(userId: string, scheduled?: BoardCache) {
   // Semantic similarity is a tie-breaker within an evidence-based priority group.
   const fingerprint=createHash("sha256").update(JSON.stringify([profile,process.env.AI_PROVIDER,process.env.AI_EMBEDDING_MODEL,process.env.OLLAMA_BASE_URL])).digest("hex");
   let scores = new Map<string,number>(!scheduled && lastRun?.semanticFingerprint===fingerprint ? lastRun.semanticScores || [] : []);
-  if (scheduled && process.env.AI_PROVIDER === "ollama" && process.env.OLLAMA_BASE_URL) {
+  if (process.env.AI_PROVIDER === "ollama" && process.env.OLLAMA_BASE_URL) {
     try {
       scores = await semanticScores(db,userId,JSON.stringify(profile),jobs.slice(0,20));
+      reports.push("Ollama semantic ranking applied to "+scores.size+" shortlisted jobs.");
     } catch { reports.push("Semantic matching unavailable; using profile evidence."); }
   }
   if(scores.size) jobs.sort((a,b)=>a.fit.priority===b.fit.priority ?
     (scores.get(b.url) ?? -1)-(scores.get(a.url) ?? -1) : b.fit.rank-a.fit.rank);
-  const matches = jobs.map((j) => ({ ...j, sources: [...j.sources] }));
+  const matches = jobs.filter(job=>!regionLocation(scope)||matchesSearchLocation(job.location,regionLocation(scope))).map((j) => ({ ...j, sources: [...j.sources] }));
   const reachable =
     boards.some((b) => b.matches !== null) ||
     other.portalResults.some((p) => p.jobs.length);
@@ -192,6 +204,8 @@ export async function discoverMatches(userId: string, scheduled?: BoardCache) {
                   url: j.url,
                   description: j.description.slice(0, 18000),
                   portal: j.portal,
+                  postedAt: (j as {postedAt?:string}).postedAt,
+                  updatedAt: (j as {updatedAt?:string}).updatedAt,
                   minimumYears: j.minimumYears,
                   remote: j.remote,
                   salary: j.salary,

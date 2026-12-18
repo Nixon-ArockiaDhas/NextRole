@@ -1,11 +1,11 @@
-import {ollamaJson} from "./ai/ollama";
+import {ollamaJson,inferenceContext} from "./ai/ollama";
 import {normalizeProfileOutput} from "./ai/profile-output";
 import { aiConfiguration } from "./ai/config";
 import { createHash } from "node:crypto";
 import type { Binary, ClientSession } from "mongodb";
 import { z } from "zod";
 import { audit, database } from "./database";
-import { profileFromResumeText } from "./resume-profile";
+
 
 export const profileFields = {
   name: "Full name", username: "Username", email: "Contact email", phone: "Phone",
@@ -58,13 +58,15 @@ async function readText(bytes: Buffer, mime: string) {
   return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 }
 
-export async function extractProfile(text: string, image?:string) {
+export async function extractProfile(text: string, image?:string|string[]) {
   const config = aiConfiguration();
   if (!config.key) throw new Error("AI provider key missing");
-  if (!text.trim() && !image) throw new Error("Resume has no readable content");
+  if (!text.trim() && !image && !inferenceContext.getStore()?.jobId) throw new Error("Resume has no readable content");
+  const candidateKeys=extractedFields.filter(key=>!["username","targetTitles","targetCompanies","targetIndustries","targetLocations","workMode","employment","targetExperience","notice","salary","exclusions"].includes(key));
+  const candidateSchema=Object.fromEntries(candidateKeys.map(key=>[key,profileFields[key]]));
   const fields = profileSchema.parse(normalizeProfileOutput(await ollamaJson(
-    "Extract explicitly stated candidate facts into ONE compact flat JSON object. Use the exact field keys below. Every value must be a plain string; join skills and other lists with commas. Omit unknown or unstated fields. Keep summaries under 400 characters and all other values concise. Never invent employment, dates, qualifications, skills, preferences, or calculate experience from dates. Do not repeat the resume or include explanations. Fields: "+JSON.stringify(profileFields),
-    {resume:text.slice(0,25000)},image?[image]:undefined), extractedFields, text));
+    "Extract explicitly stated candidate facts into ONE compact flat JSON object. Use the exact field keys below. Every value must be a plain string; join skills and other lists with commas. Omit unknown or unstated fields. Keep summaries under 400 characters and all other values concise. Never invent employment, dates, qualifications, skills, preferences, or calculate experience from dates. Do not repeat the resume or include explanations. Fields: "+JSON.stringify(candidateSchema),
+    {resume:text.slice(0,25000)},image?(Array.isArray(image)?image:[image]):undefined), extractedFields, text));
   return Object.fromEntries(extractedFields.flatMap(key=>fields[key] ? [[key,fields[key]]] : []));
 }
 
@@ -108,21 +110,10 @@ export async function uploadResume(userId: string, file: File) {
     sha256: createHash("sha256").update(bytes).digest("hex"), uploadedAt: new Date(),
     text: "", parseStatus: "unreadable", extracted: {},
   };
-  const image = mime.startsWith("image/");
-  try {
-    if(!image)resume.text = (await readText(bytes, mime)).trim().slice(0, 50_000);
-    resume.extracted = profileFromResumeText(resume.text);
-    resume.parseStatus = Object.keys(resume.extracted).length ? "local" : resume.text ? "unconfigured" : "no_text";
-  } catch {
-    if (mime === "text/plain") return null;
-  }
-  if(image)resume.parseStatus=aiConfiguration().key ? "queued" : "image_saved";
-  const useQwen = Boolean((resume.text || image) && aiConfiguration().key);
-  if (useQwen) {
-    resume.parseStatus = "queued";
-    // Let Qwen supply the profile fields rather than pre-filling them with heuristics.
-    resume.extracted = {};
-  }
+  const supported = mime === "application/pdf" || mime.startsWith("image/") || mime === "text/plain";
+  if(!supported)return null;
+  const useQwen=Boolean(aiConfiguration().key);
+  resume.parseStatus=useQwen?"queued":"image_saved";
   const { client, db } = await database();
   await client.withSession((session) => session.withTransaction(async () => {
     await db.collection<MasterResume>("masterResumes").insertOne(resume, { session });
@@ -156,21 +147,12 @@ export async function fillProfileFromSavedResume(userId: string, resumeId: strin
     { _id: resumeId, userId }, { projection: { text: 1, extracted: 1, parseStatus: 1, mime:1 } },
   );
   if (!resume) return null;
-  if(aiConfiguration().key) {
-    const {enqueueAiTask}=await import("./ai/tasks");
-    await enqueueAiTask({kind:"profile",userId,resumeId});
-    return {queued:true,noFields:false,filled:0};
-  }
-  if(resume.mime?.startsWith("image/"))return {noFields:true,filled:0,queued:false};
-  const extracted = { ...profileFromResumeText(resume.text), ...resume.extracted };
-  const usedAi = false;
-  const filled = await client.withSession((session) => session.withTransaction(async () => {
-    await db.collection<MasterResume>("masterResumes").updateOne(
-      { _id: resumeId, userId }, { $set: { extracted, ...(usedAi ? { parseStatus: "parsed" as const } : {}) } }, { session },
-    );
-    return fillProfile(userId, resumeId, extracted, usedAi ? "AI" : "SYSTEM", session);
-  }));
-  return { noFields: false, filled };
+  if(!aiConfiguration().key)return {noFields:true,filled:0,queued:false};
+  if(resume.mime!=="application/pdf"&&!resume.mime?.startsWith("image/")&&resume.mime!=="text/plain")return {noFields:true,filled:0,queued:false};
+  const {enqueueAiTask}=await import("./ai/tasks");
+  await enqueueAiTask({kind:"profile",userId,resumeId});
+  await db.collection<MasterResume>("masterResumes").updateOne({_id:resumeId,userId},{$set:{parseStatus:"queued"}});
+  return {queued:true,noFields:false,filled:0};
 }
 
 export async function profileFromStoredResume(userId:string,resumeId:string,fields:Profile) {
@@ -179,5 +161,6 @@ export async function profileFromStoredResume(userId:string,resumeId:string,fiel
     const saved=await db.collection<MasterResume>("masterResumes").updateOne({_id:resumeId,userId},{$set:{extracted:fields,parseStatus:"parsed"}},{session});
     if(!saved.matchedCount)throw new Error("Source removed");
     await fillProfile(userId,resumeId,fields,"AI",session);
+    await db.collection<{_id:string}>("matchSnapshots").deleteOne({_id:userId},{session});
   }));
 }

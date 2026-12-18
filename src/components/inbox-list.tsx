@@ -1,228 +1,49 @@
-"use client";
-import { notify } from "./snackbar";
-import { useEffect, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
-import type { FitAssessment } from "@/services/job-fit";
+'use client';
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import {Dialog,DialogContent,DialogTitle} from "@/components/ui/dialog";
+import {useMemo,useState} from 'react';
+import Link from 'next/link';
+import {matchesSearchLocation} from '@/services/search-location';
+import {countries,searchScope,type SearchScope} from '@/services/job-regions';
+import {portalSearchLinks} from '@/connectors/portal-search-links';
+import {Search,MapPin,SlidersHorizontal,X,ArrowUpRight,Bookmark,Clock,BriefcaseBusiness} from 'lucide-react';
+import type {FitAssessment} from '@/services/job-fit';
+import {PortalLogo} from './portal-logo';
 
-type Listing = {
-  title: string;
-  company: string;
-  location: string;
-  description: string;
-  url: string;
-  fit: FitAssessment;
-  sources: string[];
-  overlap: string[];
-  status: string;
-  sourceId: string;
-  scheduledOnly: boolean;
-  remote: boolean;
-};
-
-export function InboxList({
-  jobs,
-  reports,
-  context,
-  lastRun,
-}: {
-  jobs: Listing[];
-  reports: string[];
-  context: string;
-  lastRun: string;
-}) {
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  const refreshing = useRef(false);
-  useEffect(() => {
-    if (refreshing.current && !pending) {
-      refreshing.current = false;
-      notify("Job matches refreshed.", "success");
-    }
-  }, [pending]);
-  const [query, search] = useState("");
-  const [board, choose] = useState("");
-  const [filter, change] = useState("Suggested");
-  const [count, expand] = useState(20);
-  const [opened, remember] = useState("");
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (!document.hidden) start(() => router.refresh());
-    }, 900000);
-    return () => clearInterval(timer);
-  }, [router]);
-  const visible = jobs.filter(
-    (j) =>
-      (!board || j.sources.includes(board)) &&
-      [j.title, j.company, j.location, j.description]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()) &&
-      (filter === "All" ||
-        (filter === "Suggested" &&
-          !j.status &&
-          j.fit.priority !== "Lower priority") ||
-        (filter === "Tracked" && j.status) ||
-        (filter === "Remote" && j.remote) ||
-        filter === j.fit.priority),
-  );
-  return (
-    <>
-      <section className="panel form-panel inbox">
-        <p>{context}</p>
-        {lastRun && (
-          <p>
-            Last background search ·{" "}
-            {lastRun.replace("T", " ").replace(/\.\d+Z/, " UTC")}
-          </p>
-        )}
-        <div className="inbox-actions">
-          <input
-            aria-label="Search matches"
-            placeholder="Role, company, location or skill"
-            value={query}
-            onChange={(e) => search(e.target.value)}
-          />
-          <select
-            aria-label="Job board"
-            value={board}
-            onChange={(e) => choose(e.target.value)}
-          >
-            <option value="">All boards</option>
-            {[...new Set(jobs.flatMap((j) => j.sources))].sort().map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <select
-            aria-label="Filter matches"
-            value={filter}
-            onChange={(e) => change(e.target.value)}
-          >
-            {[
-              "Suggested",
-              "All",
-              "Remote",
-              "Review first",
-              "Worth exploring",
-              "Needs details",
-              "Lower priority",
-              "Tracked",
-            ].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <button
-            className="button secondary"
-            disabled={pending}
-            onClick={() => { refreshing.current = true; notify("Checking job matches…"); start(() => router.refresh()); }}
-          >
-            {pending ? "Checking…" : "Refresh"}
-          </button>
-        </div>
-        <details>
-          <summary>
-            Source availability · refreshes every 15 minutes while visible
-          </summary>
-          {reports.map((s, i) => (
-            <p key={i}>{s}</p>
-          ))}
-          <Link href="/portal-import">Import listings from your browser →</Link>
-        </details>
-      </section>
-      <h2 aria-live="polite">
-        {visible.length} of {jobs.length} matches
-      </h2>
-      {!visible.length && (
-        <section className="panel form-panel">
-          <p>
-            Try All, clear the search, or adjust your preferred titles and
-            skills in <Link href="/profile">My Profile</Link>. Check source
-            availability above for blocked boards.
-          </p>
-        </section>
-      )}
-      {visible.slice(0, count).map((j) => (
-        <article key={j.url} className="panel form-panel inbox">
-          <div className="inbox-actions">
-            <strong>{j.fit.priority}</strong>
-            {j.sources.map((s) => (
-              <span key={s}>{s}</span>
-            ))}
-            {j.scheduledOnly && (
-              <span>From the past 7 days · verify availability</span>
-            )}
-            {j.status && <b>{j.status}</b>}
-          </div>
-          <div>
-            <h2>{j.title}</h2>
-            <p>
-              {j.company} · {j.location || "Location unspecified"}
-            </p>
-          </div>
-          <div>
-            {[...j.fit.strengths, ...j.fit.gaps].map((s) => (
-              <p key={s}>{s}</p>
-            ))}
-            {!!j.overlap.length && (
-              <p>Cover letter terms · {j.overlap.join(", ")}</p>
-            )}
-          </div>
-          <details>
-            <summary>Requirements and details to verify</summary>
-            {j.fit.unknowns.map((s) => (
-              <p key={s}>{s}</p>
-            ))}
-            <p>
-              {j.description || "Open the listing for the full description."}
-            </p>
-          </details>
-          <form
-            className="inbox-actions"
-            method="post"
-            action="/api/workspace/save-match"
-          >
-            {Object.entries({
-              url: j.url,
-              title: j.title,
-              company: j.company,
-              location: j.location,
-              description: j.description,
-              board: j.sources.join(", "),
-            }).map(([name, value]) => (
-              <input key={name} type="hidden" name={name} value={value} />
-            ))}
-            <a
-              className="button"
-              href={j.url}
-              target="_blank"
-              rel="noreferrer"
-              onClick={() => remember(j.url)}
-            >
-              Open listing ↗
-            </a>
-            {j.status ? (
-              <Link
-                className="button secondary"
-                href={"/applications/" + j.sourceId}
-              >
-                View application
-              </Link>
-            ) : (
-              <button className="button secondary">Save & prepare</button>
-            )}
-            {(!j.status || j.status === "Opened") && (
-              <button name="applied" value="yes" className="button secondary">
-                {opened === j.url ? "Confirm I applied" : "Already applied"}
-              </button>
-            )}
-          </form>
-        </article>
-      ))}
-      {visible.length > count && (
-        <button className="button secondary" onClick={() => expand(count + 20)}>
-          Show more
-        </button>
-      )}
-    </>
-  );
+type Listing={title:string;company:string;location:string;description:string;url:string;fit:FitAssessment;sources:string[];status:string;sourceId:string;remote:boolean;scheduledOnly:boolean;ats?:{score:number|null;matched:string[];missing:string[]};mode?:string;employment?:string;salary?:{currency:string;minimum:number;maximum:number}|null;minimumYears?:number|null;dateLabel?:string;postedAt?:string|null};
+export function ScoreRing({score}:{score:number|null|undefined}){const value=score??0;return <div className="ats-ring" role="img" aria-label={score==null?'ATS match unavailable':`ATS match estimate ${value} percent`}><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20" className="ats-track"/><circle cx="24" cy="24" r="20" className="ats-value" strokeDasharray={`${value*1.2566} 125.66`}/></svg><strong>{score==null?'—':value}</strong><small>ATS match</small></div>}
+export function InboxList({jobs,reports,onSearch}:{onSearch?:(scope:SearchScope)=>void;jobs:Listing[];reports:string[];context:string;lastRun:string}){
+ const [query,setQuery]=useState(''),[location,setLocation]=useState(''),[board,setBoard]=useState(''),[company,setCompany]=useState(''),[mode,setMode]=useState(''),[employment,setEmployment]=useState(''),[experience,setExperience]=useState(''),[freshness,setFreshness]=useState(''),[salary,setSalary]=useState(''),[maxSalary,setMaxSalary]=useState(''),[priority,setPriority]=useState(''),[currency,setCurrency]=useState('INR'),[minimumScore,setMinimumScore]=useState(''),[sort,setSort]=useState('match'),[count,setCount]=useState(18),[selected,setSelected]=useState<Listing|null>(null),[filters,setFilters]=useState(false),[loadingDetails,setLoadingDetails]=useState(false),[details,setDetails]=useState<Record<string,Partial<Listing>>>({});
+ const [country,setCountry]=useState('ANY');
+ async function openJob(job:Listing){
+  setSelected(job);
+  if(job.description.length>=200)return;
+  setLoadingDetails(true);
+  try{const r=await fetch('/api/job-details?url='+encodeURIComponent(job.url));if(!r.ok)return;const data=await r.json();setDetails(previous=>({...previous,[job.url]:data}));setSelected(previous=>previous?.url===job.url?{...previous,...data}:previous);}finally{setLoadingDetails(false)}
+ }
+ const visible=useMemo(()=>jobs.map(job=>({...job,...details[job.url]})).filter(job=>{
+ const text=[job.title,job.company,job.description].join(' ').toLowerCase();
+ return (country==='ANY'||matchesSearchLocation(job.location,countries.find(c=>c[0]===country)?.[1]||''))&&(!query||text.includes(query.toLowerCase()))&&(!location||job.location.toLowerCase().includes(location.toLowerCase()))&&(!board||job.sources.includes(board))&&(!company||job.company===company)&&(!mode||(job.mode||(job.remote?'Remote':'Unspecified'))===mode)&&(!employment||job.employment===employment)&&(!experience||(job.minimumYears!=null&&(experience==='0'?job.minimumYears<=1:experience==='2'?job.minimumYears>=2&&job.minimumYears<5:job.minimumYears>=5)))&&(!priority||job.fit.priority===priority)&&(!salary||(job.salary&&job.salary.currency===currency&&job.salary.maximum>=Number(salary)))&&(!maxSalary||(job.salary&&job.salary.currency===currency&&job.salary.minimum<=Number(maxSalary)))&&(!freshness||(job.postedAt&&Date.now()-new Date(job.postedAt).getTime()<=Number(freshness)*86400000))&&(!minimumScore||(job.ats?.score!=null&&job.ats.score>=Number(minimumScore)));
+ }).sort((a,b)=>sort==='recent'?new Date(b.postedAt||0).getTime()-new Date(a.postedAt||0).getTime():sort==='salary'?(b.salary?.currency===currency?b.salary.maximum:0)-(a.salary?.currency===currency?a.salary.maximum:0):b.fit.rank-a.fit.rank||(b.ats?.score??-1)-(a.ats?.score??-1)),[jobs,details,query,location,country,board,company,mode,employment,experience,freshness,salary,maxSalary,priority,currency,minimumScore,sort]);
+ function clear(){setCountry('ANY');onSearch?.({});setQuery('');setLocation('');setBoard('');setCompany('');setMode('');setEmployment('');setExperience('');setFreshness('');setSalary('');setMaxSalary('');setPriority('');setMinimumScore('');setCount(18)}
+ function saveForm(job:Listing){return <form action="/api/workspace/save-match" method="post" className="match-card-actions">{Object.entries({url:job.url,title:job.title,company:job.company,location:job.location,description:job.description,board:job.sources.join(', ')}).map(([name,value])=><Input key={name} type="hidden" name={name} value={value}/>)}{job.status?<Link className="button secondary compact" href={'/applications/'+job.sourceId}>Tracked</Link>:<Button className="button secondary compact" type="submit"><Bookmark size={14}/> Save job</Button>}<a className="button compact" href={job.url} target="_blank" rel="noreferrer">Apply <ArrowUpRight size={14}/></a>{(!job.status||job.status==='Opened')&&<Button className="text-link" type="submit" name="applied" value="yes">Mark applied</Button>}</form>}
+ return <div className="job-search-page"><section className="job-search-hero"><span className="eyebrow">YOUR NEXT CHAPTER</span><h2>Find a role that fits you.</h2><form className="job-search-bar" onSubmit={event=>{event.preventDefault();setCount(18);setBoard('');onSearch?.({query,location,country})}}><label><Search size={19}/><Input aria-label="Job title or keyword" placeholder="Job title, company or keyword" value={query} onChange={event=>setQuery(event.target.value)}/></label><label><MapPin size={19}/><Input aria-label="Location" placeholder="City or country" value={location} onChange={event=>setLocation(event.target.value)}/></label><Button className="button" type="submit">Search</Button></form></section>
+ <div className="match-results-heading"><h2>{visible.length} matching roles</h2><Button className="button secondary compact mobile-filter-toggle" onClick={()=>setFilters(!filters)}><SlidersHorizontal size={16}/> Filters</Button><NativeSelect aria-label="Sort jobs" value={sort} onChange={event=>setSort(event.target.value)}><option value="match">Best match</option><option value="recent">Most recent</option><option value="salary">Highest listed salary</option></NativeSelect></div>
+ <div className="job-search-layout"><aside className={`job-filter-panel ${filters?'is-open':''}`}><div className="filter-panel-title"><strong>Filters</strong><Button onClick={clear}>Clear all</Button></div>
+ <label>Country<NativeSelect value={country} onChange={e=>{setCountry(e.target.value);setBoard('');setLocation('');setCurrency(countries.find(c=>c[0]===e.target.value)?.[2]||'USD');onSearch?.({query,country:e.target.value,location:''})}}>{countries.map(([code,name])=><option key={code} value={code}>{name}</option>)}</NativeSelect></label>
+ <label>Job board<NativeSelect value={board} onChange={e=>setBoard(e.target.value)}><option value="">All boards</option>{[...new Set(jobs.flatMap(j=>j.sources))].sort().map(s=><option key={s}>{s}</option>)}</NativeSelect></label>
+ <label>Company<NativeSelect value={company} onChange={e=>setCompany(e.target.value)}><option value="">All companies</option>{[...new Set(jobs.map(j=>j.company))].sort().map(c=><option key={c}>{c}</option>)}</NativeSelect></label>
+ <label>Work mode<NativeSelect value={mode} onChange={e=>setMode(e.target.value)}><option value="">Any arrangement</option>{['Remote','Hybrid','On-site','Unspecified'].map(v=><option key={v} value={v}>{v==='Unspecified'?'Not listed by employer':v}</option>)}</NativeSelect></label>
+ <label>Employment<NativeSelect value={employment} onChange={e=>setEmployment(e.target.value)}><option value="">Any type</option>{['Full-time','Part-time','Contract','Internship','Unspecified'].map(v=><option key={v} value={v}>{v==='Unspecified'?'Not listed by employer':v}</option>)}</NativeSelect></label>
+ <label>Experience<NativeSelect value={experience} onChange={e=>setExperience(e.target.value)}><option value="">Any level</option><option value="0">Entry · 0–1 years</option><option value="2">Mid · 2–4 years</option><option value="5">Senior · 5+ years</option></NativeSelect></label>
+ <label>Freshness<NativeSelect value={freshness} onChange={e=>setFreshness(e.target.value)}><option value="">Any time</option><option value="1">Past 24 hours</option><option value="3">Past 3 days</option><option value="7">Past week</option><option value="30">Past month</option></NativeSelect></label>
+ <label>Minimum annual salary<Input type="number" min="0" step="1000" value={salary} onChange={e=>setSalary(e.target.value)} placeholder="Any salary"/></label><label>Maximum annual salary<Input type="number" min="0" step="1000" value={maxSalary} onChange={e=>setMaxSalary(e.target.value)} placeholder="No maximum"/></label><label>Currency<NativeSelect value={currency} onChange={e=>setCurrency(e.target.value)}>{['INR','USD','GBP','EUR','CAD','AUD','SGD','AED'].map(c=><option key={c}>{c}</option>)}</NativeSelect></label>
+ <label>Match priority<NativeSelect value={priority} onChange={e=>setPriority(e.target.value)}><option value="">Any priority</option>{["Review first","Worth exploring","Needs details","Lower priority"].map(p=><option key={p}>{p}</option>)}</NativeSelect></label>
+ <label>Minimum ATS match<NativeSelect value={minimumScore} onChange={e=>setMinimumScore(e.target.value)}><option value="">Any score</option>{[30,50,70,90].map(n=><option key={n} value={n}>{n}%+</option>)}</NativeSelect></label><small>Filters use published details. Jobs with missing dates or salary are excluded when those filters are active.</small>
+ <details><summary>Search more boards</summary>{portalSearchLinks(query||jobs[0]?.title||'',location,searchScope({country,location}).country).map(link=><a className="board-search-link" key={link.id} href={link.url} target="_blank" rel="noreferrer">{link.name}</a>)}<a className="board-search-link" target="_blank" rel="noreferrer" href={'https://www.linkedin.com/jobs/search/?keywords='+encodeURIComponent(query||jobs[0]?.title||'')+'&location='+encodeURIComponent(location||countries.find(c=>c[0]===country&&c[0]!=='ANY')?.[1]||'')}>LinkedIn</a><a className="board-search-link" target="_blank" rel="noreferrer" href={'https://www.google.com/search?q='+encodeURIComponent((query||jobs[0]?.title||'')+' jobs '+location)}>Google Jobs</a><a className="board-search-link" target="_blank" rel="noreferrer" href="https://weworkremotely.com/">We Work Remotely</a></details><details><summary>Source availability</summary>{reports.map((r,i)=><p key={i}>{r}</p>)}<Link href="/portal-import">Import from browser</Link></details></aside>
+ <section className="job-results-grid" aria-label="Job matches">{visible.slice(0,count).map(job=><Card className="match-job-card" key={job.url}><div className="match-card-top"><PortalLogo name={job.sources[0]||'Job'}/><span className="portal-source-name">{job.sources.join(' · ')}</span><ScoreRing score={job.ats?.score}/></div><h3><Button onClick={()=>void openJob(job)}>{job.title}</Button></h3><p className="match-company">{job.company}</p><p className="match-location"><MapPin size={13}/>{job.location||'Location not listed'}</p><div className="match-tags"><span>{job.mode&&job.mode!=='Unspecified'?job.mode:(job.remote?'Remote':'Work mode not listed')}</span>{job.employment&&job.employment!=='Unspecified'&&<span>{job.employment}</span>}{job.minimumYears!=null&&<span>{job.minimumYears}+ years</span>}</div><p className="match-excerpt">{job.description||'Open the listing to view requirements.'}</p><Button className="text-link jd-open" onClick={()=>void openJob(job)}>View description <ArrowUpRight size={13}/></Button><div className="match-card-meta"><strong>{job.salary?new Intl.NumberFormat('en',{style:'currency',currency:job.salary.currency,maximumFractionDigits:0}).format(job.salary.minimum)+(job.salary.maximum>job.salary.minimum?' – '+new Intl.NumberFormat('en',{maximumFractionDigits:0}).format(job.salary.maximum):'')+' / year':'Salary not listed'}</strong><span><Clock size={12}/>{job.postedAt?(job.dateLabel||'Posted')+' '+new Date(job.postedAt).toLocaleDateString('en-GB',{timeZone:'UTC'}):'Date not listed'}</span></div>{saveForm(job)}</Card>)}{!visible.length&&<Card className="panel empty"><Search size={28}/><h3>No roles match these filters</h3><Button className="button secondary" onClick={clear}>Reset filters</Button></Card>}{visible.length>count&&<Button className="button secondary load-more-jobs" onClick={()=>setCount(count+18)}>Show more roles</Button>}</section></div>
+ <Dialog open={Boolean(selected)} onOpenChange={open=>{if(!open)setSelected(null)}}><DialogContent className="job-description-dialog" showCloseButton={false} aria-describedby={undefined}>{selected&&<><header><div><span className="eyebrow">{selected.sources.join(' · ')}</span><DialogTitle>{selected.title}</DialogTitle><p>{selected.company} · {selected.location}</p></div><Button className="icon-button" aria-label="Close job description" onClick={()=>setSelected(null)}><X size={20}/></Button></header><div className="jd-dialog-content"><section className="ats-summary"><ScoreRing score={selected.ats?.score}/><div><h3>Resume ↔ job match</h3><p>Estimated keyword coverage of your resume against this JD. Employers use different ATS rules.</p></div></section>{selected.ats?.missing?.length&&selected.ats.score!=null&&selected.ats.score<75?<section className="keyword-gaps"><h3>Keywords to review</h3><p>Add these only if they describe your real experience.</p><div>{selected.ats.missing.map(word=><span key={word}>{word}</span>)}</div></section>:null}<h3>Job description</h3>{loadingDetails&&<p role="status">Loading the full description…</p>}<div className="jd-readable">{(selected.description.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g)||[selected.description||'The board did not provide a full description. Open the original listing.']).reduce<string[]>((groups,sentence,index)=>{if(index%3===0)groups.push(sentence.trim());else groups[groups.length-1]+=' '+sentence.trim();return groups},[]).map((paragraph,index)=><p key={index}>{paragraph}</p>)}</div>{selected.fit.gaps.length>0&&<details><summary>Requirements to review</summary>{selected.fit.gaps.map(g=><p key={g}>{g}</p>)}</details>}</div><footer>{saveForm(selected)}</footer></>}</DialogContent></Dialog></div>;
 }

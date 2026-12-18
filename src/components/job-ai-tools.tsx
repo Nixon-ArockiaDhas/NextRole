@@ -1,4 +1,7 @@
 "use client";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useState } from "react";
 import { notify } from "./snackbar";
 export function JobAiTools({
@@ -72,7 +75,7 @@ export function JobAiTools({
     }
   }
   return (
-    <section className="panel form-panel stack">
+    <Card className="panel form-panel stack">
       <h2>AI application assistance</h2>
       {!available && (
         <p>
@@ -86,36 +89,36 @@ export function JobAiTools({
         generated text before using it.
       </p>
       <div className="inbox-actions">
-        <button
+        <Button
           className="button secondary"
           disabled={busy || !available}
           onClick={() => generate("analysis")}
         >
           Analyze job fit
-        </button>
-        <button
+        </Button>
+        <Button
           className="button secondary"
           disabled={busy || !available}
           onClick={() => generate("cover-letter")}
         >
           Draft cover letter
-        </button>
+        </Button>
       </div>
       <label>
         Job screenshot · up to 2 MB
-        <input
+        <Input
           type="file"
           accept="image/png,image/jpeg,image/webp"
           onChange={(event) => setImage(event.target.files?.[0])}
         />
       </label>
-      <button
+      <Button
         className="button secondary"
         disabled={busy || !available}
         onClick={() => generate("screenshot")}
       >
         {busy ? "Processing…" : "Read screenshot"}
-      </button>
+      </Button>
       {result && (
         <pre style={{ whiteSpace: "pre-wrap", fontFamily: "inherit" }}>
           {result}
@@ -137,6 +140,6 @@ export function JobAiTools({
             <p style={{ whiteSpace: "pre-wrap" }}>{value}</p>
           </details>
         ))}
-    </section>
+    </Card>
   );
 }

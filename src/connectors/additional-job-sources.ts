@@ -1,3 +1,5 @@
+import {remoteJobs} from './remote-jobs';
+import {searchScope} from '../services/job-regions';
 import { scrapeJobSearch, scrapestackConfigured } from "./scrapestack-jobs";
 import { portalSearchLinks } from "./portal-search-links";
 import { searchIndianApiJobs } from "./indianapi-jobs";
@@ -8,6 +10,7 @@ import { postingDetails } from "./greenhouse-jobs";
 const employers = [["Freshworks", "Freshworks"], ["BoschGroup", "Bosch"], ["Sutherland", "Sutherland"]] as const;
 const portals = {
   linkedin: "LinkedIn",
+  google: "Google Jobs",
   naukri: "Naukri",
   indeed: "Indeed",
   glassdoor: "Glassdoor",
@@ -17,12 +20,13 @@ const portals = {
 const posting = z.object({
   id: z.string().regex(/^\d+$/),
   name: z.string(),
+  releasedDate:z.string().optional(),
   location: z.object({ city: z.string().nullish(), region: z.string().nullish(), country: z.string().nullish(), remote: z.boolean().optional() }),
 });
 const publicFeed = z.object({ content: z.array(posting) });
 const portalFeed = z.object({ jobs: z.array(z.object({
   id: z.string().min(1).max(200), title: z.string(), location: z.string(), company: z.string(),
-  url: z.url({ protocol: /^https$/ }), description: z.string().optional(),
+  url: z.url({ protocol: /^https$/ }), description: z.string().optional(), postedAt:z.string().nullable().optional(),
 })).max(500) });
 
 function normalize(portal: string, job: z.infer<typeof portalFeed>["jobs"][number]) {
@@ -49,12 +53,12 @@ async function employerJobs(board: string, company: string, role: string, locati
       location: [job.location.city, job.location.region, job.location.country === "in" ? "India" : job.location.country,
         job.location.remote ? "Remote" : ""].filter(Boolean).join(", "),
       url: `https://jobs.smartrecruiters.com/${board}/${job.id}` }),
-    score: score * 4,
+    postedAt:job.releasedDate, score: score * 4,
   }));
 }
 
 export async function searchAdditionalSources(role: string, location: string, skills = "", scraper?: { enabled: boolean; reserve: () => Promise<boolean> }, freeOnly = false) {
-  const [boards, portalResults, indianApi, scraperResults] = await Promise.all([
+  const [boards, portalResults, indianApi, scraperResults, remote] = await Promise.all([
     Promise.all(employers.map(async ([board, company]) => {
       try {
         const jobs = await employerJobs(board, company, role, location);
@@ -63,7 +67,7 @@ export async function searchAdditionalSources(role: string, location: string, sk
         return { company, matches: null, jobs: [] };
       }
     })),
-    Promise.all(Object.entries(portals).map(async ([portal, name]) => {
+    Promise.all(Object.entries(portals).filter(([id])=>searchScope({location}).country==='IN'||!['naukri','foundit'].includes(id)).map(async ([portal, name]) => {
       const prefix = `${portal.toUpperCase()}_JOBS_FEED`;
       const endpoint = process.env[`${prefix}_URL`]?.trim();
       if (!endpoint && portal === "linkedin" && publicLinkedInEnabled()) {
@@ -96,8 +100,10 @@ export async function searchAdditionalSources(role: string, location: string, sk
     })),
     freeOnly ? { provider: "IndianAPI", configured: false, status: "Skipped", jobs: [] } : searchIndianApiJobs(role, skills),
     scraper?.enabled ? Promise.all(portalSearchLinks(role, location).map(target => scrapeJobSearch(target, scraper.reserve))) : Promise.resolve([]),
+    remoteJobs(role).then(jobs=>({jobs,status:jobs.length+' public listings'})).catch(()=>({jobs:[],status:'Public feed unavailable'})),
   ]);
+  portalResults.push({portal:"We Work Remotely",configured:true,status:remote.status,jobs:[]});
   const providerJobs = indianApi.jobs.map(job => ({ ...normalize("IndianAPI", job), minimumYears: job.minimumYears ?? postingDetails(job.description).minimumYears }));
   const scraperJobs = scraperResults.flatMap(source => source.jobs.map(job => normalize(`${portalSearchLinks(role, location).find(target => target.id === source.portal)?.name ?? source.portal} · Scrapestack`, job)));
-  return { boards, portalResults, scraperResults, providerResults: [{ provider: indianApi.provider, configured: indianApi.configured, status: indianApi.status }, { provider: "Scrapestack", configured: scrapestackConfigured(), status: scraper?.enabled ? `${scraperJobs.length} extracted listings; see individual portal status below` : "Use Search with scraper to retrieve public search pages" }], jobs: [...boards.flatMap(board => board.jobs), ...portalResults.flatMap(portal => portal.jobs), ...providerJobs, ...scraperJobs] };
+  return { boards, portalResults, scraperResults, providerResults: [{ provider: indianApi.provider, configured: indianApi.configured, status: indianApi.status }, { provider: "Scrapestack", configured: scrapestackConfigured(), status: scraper?.enabled ? `${scraperJobs.length} extracted listings; see individual portal status below` : "Use Search with scraper to retrieve public search pages" }], jobs: [...remote.jobs, ...boards.flatMap(board => board.jobs), ...portalResults.flatMap(portal => portal.jobs), ...providerJobs, ...scraperJobs] };
 }

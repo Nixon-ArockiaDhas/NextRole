@@ -23,13 +23,14 @@ export async function GET(
       error?: string;
       kind: string;
       remoteJobId?: string;
+      leaseUntil?:Date;
     }>("aiTasks")
     .findOne(
       { _id: taskId, userId: account._id },
-      { projection: { state: 1, result: 1, error: 1, kind: 1, remoteJobId: 1 } },
+      { projection: { state: 1, result: 1, error: 1, kind: 1, remoteJobId: 1, leaseUntil: 1 } },
     );
   if (!task) return new Response(null, { status: 404 });
-  if (task.state === "queued") after(() => processNextAiTask(account._id));
+  if (task.state === "queued" || (task.state === "processing" && task.leaseUntil && task.leaseUntil <= new Date())) after(() => processNextAiTask(account._id));
   return Response.json(
     { state: task.state === "queued" && task.remoteJobId ? "processing" : task.state, result: task.result, error: task.error },
     { headers: { "Cache-Control": "no-store" } },

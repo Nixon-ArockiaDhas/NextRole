@@ -198,13 +198,16 @@ export async function processNextAiTask(userId?: string) {
         )
         .findOne({ _id: task.resumeId, userId: task.userId });
       if (!resume) throw new Error("Source removed");
+      const {resumeImages}=await import("../resume-vision");
+      const images=resume.mime === "text/plain" ? undefined : task.remoteJobId ? undefined : await resumeImages(resume.base64 || "",resume.mime || "");
+      const text=resume.mime === "text/plain" ? Buffer.from(resume.base64 || "","base64").toString("utf8") : "";
       const taskId = task._id;
       const fields = await inferenceContext.run({
         jobId:task.remoteJobId,
         saveJob:async remoteJobId=>{await tasks.updateOne({_id:taskId},{$set:{remoteJobId}});},
-      },()=>extractProfile(resume.text, resume.mime?.startsWith("image/") ? resume.base64 : undefined));
+      },()=>extractProfile(text, images));
       await profileFromStoredResume(task.userId, task.resumeId, fields);
-      if(resume.mime?.startsWith("image/"))await db.collection<{_id:string;text:string;userId:string}>("masterResumes").updateOne({_id:task.resumeId,userId:task.userId},{$set:{text:Object.entries(fields).map(([key,value])=>key+": "+value).join("\n")}});
+      await db.collection<{_id:string;text:string;userId:string}>("masterResumes").updateOne({_id:task.resumeId,userId:task.userId},{$set:{text:Object.entries(fields).map(([key,value])=>key+": "+value).join("\n")}});
       await tasks.updateOne(
         { _id: task._id },
         { $set: { state: "completed" }, $unset: { leaseUntil: "", remoteJobId: "" } },
@@ -213,6 +216,10 @@ export async function processNextAiTask(userId?: string) {
   } catch (error) {
     if (task && error instanceof InferencePending) {
       await tasks.updateOne({_id:task._id},{$set:{state:"queued"},$unset:{leaseUntil:""}});
+      if (!process.env.VERCEL) {
+        const owner=task.userId;
+        setTimeout(()=>{void processNextAiTask(owner).catch(()=>console.warn("Local AI retry is pending"));},2000).unref();
+      }
       return;
     }
     const message = error instanceof Error ? error.message : "";

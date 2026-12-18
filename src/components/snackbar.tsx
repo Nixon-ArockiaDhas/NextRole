@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -72,6 +73,6 @@ export function Snackbars() {
     };
   }, [dispatch]);
   return <div className="snackbar-stack" aria-label="Notifications">{messages.map(item => <div key={item.id} className={`snackbar ${item.kind}`} role={item.kind === "error" ? "alert" : "status"}>
-    <span>{item.message}</span><button type="button" aria-label="Dismiss notification" onClick={() => dispatch(notificationRemoved(item.id))}>×</button>
+    <span>{item.message}</span><Button type="button" aria-label="Dismiss notification" onClick={() => dispatch(notificationRemoved(item.id))}>×</Button>
   </div>)}</div>;
 }

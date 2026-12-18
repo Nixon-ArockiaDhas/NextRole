@@ -1,3 +1,7 @@
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ProfileOverview } from "@/components/profile-overview";
 import {AiStatus} from "@/components/ai-status";
 import { scrapestackConfigured } from "../../connectors/scrapestack-jobs";
 import { indianApiConfigured } from "../../connectors/indianapi-jobs";
@@ -5,7 +9,6 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Inbox } from "@/components/inbox";
 import { Suspense } from "react";
-import { profileFromResumeText } from "../../services/resume-profile";
 import { composioLinkedInConfigured } from "../../connectors/composio-linkedin";
 import { linkedInSearchConfigured } from "../../connectors/linkedin-search";
 import type { SavedJob } from "../../services/saved-jobs";
@@ -70,9 +73,9 @@ export default async function Workspace({ params, searchParams }: {
         db.collection("tailoredResumes").countDocuments(scope),
       ]);
     }
-    if (path === "/resumes") {
+    if (path === "/resumes" || path === "/profile") {
       resumes = await db.collection<ResumeItem>("masterResumes")
-        .find(scope).project<ResumeItem>({ name: 1, uploadedAt: 1, parseStatus: 1, sha256: 1 })
+        .find(scope).project<ResumeItem>({ name: 1, uploadedAt: 1, parseStatus: 1, sha256: 1, mime: 1 })
         .sort({ uploadedAt: -1 }).toArray();
       const latest = await db.collection("aiTasks").aggregate<{_id:string;state:string}>([
         {$match:{...scope,kind:"profile",resumeId:{$in:resumes.map(resume=>resume._id)},expiresAt:{$gt:new Date()}}},
@@ -99,50 +102,50 @@ export default async function Workspace({ params, searchParams }: {
 
   const archivedSection = (title: string) => <>
     <Heading title={title} detail="Job-search features have been archived in this workspace." />
-    <section className="panel form-panel">
+    <Card className="panel form-panel">
       <h2>Focused on tracking & tailored resumes</h2>
       <p>NextRole now focuses on tracking jobs you paste by URL and rewriting your resume for each role.</p>
       <Link className="button" href="/applications">Open Tracked Jobs</Link>
-    </section>
+    </Card>
   </>;
 
   let content;
   switch (path) {
     case "/": content = <Overview account={account} resumeCount={resumeCount} trackedCount={trackedCount} tailoredCount={tailoredCount} events={events} />; break;
     case "/resumes": content = <><ResumeStudio resumes={resumes} feedback={feedback} /><AiStatus userId={account!._id} compact/></>; break;
-    case "/profile": content = <ProfilePage profile={profile} account={account!} feedback={feedback} />; break;
+    case "/profile": content = query.edit === "1" ? <><Link className="text-link" href="/profile">← Back to profile</Link><ProfilePage profile={profile} account={account!} feedback={feedback}/></> : <><Notice {...feedback}/><ProfileOverview profile={profile} account={account!} resumes={resumes} tab={typeof query.tab === "string" ? query.tab : "overview"}/></>; break;
     case "/audit": content = <>
       <Heading title="Audit Trail" detail="Recent activity recorded for your workspace." />
-      <section className="panel form-panel">
+      <Card className="panel form-panel">
         <form method="get" className="upload-form">
           <label>Performed by<NativeSelect name="actor" defaultValue={typeof query.actor === "string" ? query.actor : ""}><option value="">Everyone</option><option value="USER">User</option><option value="AI">AI</option><option value="SYSTEM">System</option></NativeSelect></label>
           <Button className="button secondary" type="submit">Filter</Button>
         </form><Activity events={events} />
-      </section>
+      </Card>
     </>; break;
     case "/settings": content = <>
       <Heading title="Settings" detail="Manage your account and session." />
       <AiStatus userId={account!._id}/>
       <Notice {...feedback} />
-      <section className="panel form-panel">
+      <Card className="panel form-panel">
         <h2>Account</h2><p>{account?.username && account.username+" · "}{account?.email}</p>
         <div className="settings-actions"><Link href="/forgot" className="button secondary">Reset password</Link>
-          <form action="/api/workspace/logout" method="post"><input type="hidden" name="action" value="logout" /><Button type="submit" className="button">Sign out</Button></form>
+          <form action="/api/workspace/logout" method="post"><Input type="hidden" name="action" value="logout" /><Button type="submit" className="button">Sign out</Button></form>
         </div>
-      </section>
-      <section className="panel form-panel">
+      </Card>
+      <Card className="panel form-panel">
         <h2>Activity</h2>
         <p>View your workspace audit trail.</p>
         <Link href="/audit" className="button secondary">Open Audit Trail</Link>
-      </section>
+      </Card>
     </>; break;
     case "/applications": content = <ApplicationTracker applications={applications} feedback={feedback} />; break;
     case "/discover":
     case "/recommended":
       content = <>
-        <Heading title="Job matches" detail="Suggested roles exclude tracked jobs and lower-priority matches. Confirm after submitting on the employer’s site." action={<Link className="button secondary" href="/profile">Edit preferences</Link>}/>
+        <Heading title="Job matches" detail="Explore opportunities matched to your experience." action={<Link className="button secondary" href="/profile">Edit preferences</Link>}/>
         <Notice {...feedback}/>
-        <Suspense fallback={<section className="panel form-panel" role="status">Checking job boards against your profile…</section>}><Inbox userId={account!._id}/></Suspense>
+        <Suspense fallback={<Card className="panel form-panel" role="status">Checking job boards against your profile…</Card>}><Inbox userId={account!._id}/></Suspense>
       </>;
       break;
     case "/cover-letters": {
@@ -153,9 +156,9 @@ export default async function Workspace({ params, searchParams }: {
         <Notice {...feedback}/>
         <form className="panel form-panel stack" method="post" encType="multipart/form-data" action="/api/workspace/letter">
           {letter && <a className="button secondary" href="/api/workspace/download/cover-letter">Download {letter.name || "cover-letter.txt"}</a>}
-          <label>Upload PDF, DOCX or TXT · up to 4 MB<input type="file" name="file" accept=".pdf,.docx,.txt"/></label>
+          <label>Upload PDF, DOCX or TXT · up to 4 MB<Input type="file" name="file" accept=".pdf,.docx,.txt"/></label>
           <p>A file replaces the text below. Saving text alone replaces the original with a TXT file. Leave both blank to remove your letter. Saved drafts stay with their applications.</p>
-          <label>Letter template<textarea className="letter-text" name="text" rows={15} maxLength={15000} defaultValue={letter?.text || ""}/></label>
+          <label>Letter template<Textarea className="letter-text" name="text" rows={15} maxLength={15000} defaultValue={letter?.text || ""}/></label>
           <p>{"Use {company}, {title} and {skills} for automatic substitutions. Remove references to previous employers you applied to."}</p>
           <Button className="button" type="submit">Save cover letter</Button>
         </form>

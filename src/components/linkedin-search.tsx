@@ -1,4 +1,5 @@
 "use client";
+import { Card } from "@/components/ui/card";
 
 import { Input } from "@/components/ui/input";
 
@@ -38,7 +39,7 @@ export function LinkedInSearch({ configured, profileQuery }: {
     }
   }
 
-  return <section className="panel form-panel" aria-busy={pending}>
+  return <Card className="panel form-panel" aria-busy={pending}>
     <h2>Search LinkedIn jobs</h2>
     {configured ? <form className="upload-form" onSubmit={search}>
       <label>Job title or keyword<Input name="keywords" defaultValue={profileQuery?.keywords} maxLength={100} required /></label>
@@ -52,12 +53,12 @@ export function LinkedInSearch({ configured, profileQuery }: {
         <div className="resume-name"><strong>{job.title}</strong><small>{[job.company, job.location].filter(Boolean).join(" · ")}</small></div>
         <a className="button secondary compact" href={url} target="_blank" rel="noreferrer">View posting</a>
         {job.company && <form method="post" action="/api/workspace/save-job">
-          <input type="hidden" name="url" value={url} />
-          <input type="hidden" name="title" value={job.title} />
-          <input type="hidden" name="company" value={job.company} />
+          <Input type="hidden" name="url" value={url} />
+          <Input type="hidden" name="title" value={job.title} />
+          <Input type="hidden" name="company" value={job.company} />
           <Button className="button secondary compact" type="submit">Save job</Button>
         </form>}
       </li>;
     })}</ul> : <p role="status">No LinkedIn jobs matched this search.</p>)}
-  </section>;
+  </Card>;
 }

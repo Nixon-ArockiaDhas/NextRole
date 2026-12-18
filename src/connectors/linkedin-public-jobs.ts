@@ -1,5 +1,4 @@
 import { load } from "cheerio";
-import { query } from "linkedin-jobs-api";
 import { z } from "zod";
 
 const listing = z.object({
@@ -28,8 +27,14 @@ async function publicPage(url: URL, revalidate: number) {
 
 export async function searchPublicLinkedInJobs(keywords: string, location: string) {
   if (!publicLinkedInEnabled()) throw new Error("Local LinkedIn search is disabled");
-  const rows = z.array(z.unknown()).parse(await query({
-    keyword: keywords, location, limit: "25",
+  const endpoint=new URL('https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search');
+  endpoint.searchParams.set('keywords',keywords);endpoint.searchParams.set('location',location);endpoint.searchParams.set('start','0');
+  const $=await publicPage(endpoint,900);
+  const rows=$('.base-card').toArray().slice(0,25).map(card=>({
+    position:$(card).find('.base-search-card__title').text().trim(),
+    company:$(card).find('.base-search-card__subtitle').text().trim(),
+    location:$(card).find('.job-search-card__location').text().trim(),
+    jobUrl:$(card).find('a.base-card__full-link').attr('href'),
   }));
   // The package returns an empty array when some upstream requests fail.
   if (!rows.length) throw new Error("LinkedIn package returned no verifiable listings");

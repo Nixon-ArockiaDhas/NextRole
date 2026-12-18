@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 
 export function ProgressiveJobs({ children }: { children: ReactNode }) {
@@ -14,6 +15,6 @@ export function ProgressiveJobs({ children }: { children: ReactNode }) {
     return () => observer.disconnect();
   }, [count, cards.length]);
   return <><ul className="job-board-cards">{cards.slice(0, count)}</ul>
-    {count < cards.length && <div ref={sentinel} className="job-load-more"><button type="button" className="button secondary" onClick={() => setCount(value => Math.min(value + 6, cards.length))}>Load more jobs</button></div>}
+    {count < cards.length && <div ref={sentinel} className="job-load-more"><Button type="button" className="button secondary" onClick={() => setCount(value => Math.min(value + 6, cards.length))}>Load more jobs</Button></div>}
     <p className="job-board-excerpt" role="status">Showing {Math.min(count, cards.length)} of {cards.length} jobs</p></>;
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {load} from "cheerio";
 
 const defaultBoards = "airbnb:Airbnb,gitlab:GitLab,figma:Figma,datadog:Datadog,cloudflare:Cloudflare,rubrik:Rubrik,okta:Okta,twilio:Twilio,stripe:Stripe,coinbase:Coinbase";
 const jobSchema = z.object({
@@ -6,6 +7,7 @@ const jobSchema = z.object({
   title: z.string(),
   location: z.object({ name: z.string() }),
   content: z.string().nullish(),
+  updated_at:z.string().optional(),
   absolute_url: z.url({ protocol: /^https$/ }),
 });
 const feedSchema = z.object({ jobs: z.array(z.unknown()) });
@@ -16,8 +18,12 @@ function words(value: string): string[] {
 }
 
 export function postingDetails(content: string) {
-  const description = content.replaceAll("&lt;", "<").replaceAll("&gt;", ">")
-    .replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/\s+/g, " ");
+  // Boards sometimes return HTML escaped more than once. Decode markup before stripping it.
+  let markup=content;
+  for(let pass=0;pass<3 && /&(?:amp;)*(?:lt|#0*60|#x0*3c);/i.test(markup);pass++)markup=load(markup).root().text();
+  const document=load(markup.replace(/<\/(p|div|li|h[1-6])>/gi,'$& '));
+  document('script,style').remove();
+  const description=document.root().text().replace(/\s+/g,' ').trim();
   const experience = [...description.matchAll(/\b(\d{1,2})(?:\s*[-–]\s*\d{1,2})?\+?\s+years?\s+(?:of\s+)?(?:[\w-]+\s+){0,4}experience\b/gi)]
     .map(match => Number(match[1]));
   const deniesVisa = /(?:cannot|can not|does not|do not|unable to|will not)\s+(?:offer |provide |support )?(?:visa )?sponsor|(?:no|without)\s+(?:employment |work )?visa sponsorship|visa sponsorship is not (?:available|offered|provided)/i.test(description);
@@ -70,7 +76,7 @@ export async function searchEmployerJobs(role: string, technicalSkills: string, 
       });
       if (!roleMatches.length && matchingSkills.length < 2) return [];
       return [{ id: `${board}-${job.id}`, title: job.title, company, location: job.location.name, url: job.absolute_url,
-        description: description.trim().slice(0, 18000), excerpt: description.trim().slice(0, 190), score: roleMatches.length * 4 + Math.min(matchingSkills.length, 8), matchingSkills, minimumYears, visa, salary, remote }];
+        updatedAt: job.updated_at, description: description.trim().slice(0, 18000), excerpt: description.trim().slice(0, 190), score: roleMatches.length * 4 + Math.min(matchingSkills.length, 8), matchingSkills, minimumYears, visa, salary, remote }];
     });
   }));
   return {

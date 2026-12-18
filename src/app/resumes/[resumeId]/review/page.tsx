@@ -1,3 +1,4 @@
+import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { notFound, redirect } from "next/navigation";
@@ -25,9 +26,9 @@ export default async function ResumeReview({ params, searchParams }: {
     <Notice {...await searchParams} />
     <details className="panel form-panel"><summary>View extracted resume text</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{resume.text || "No readable text extracted."}</pre></details>
     <form action="/api/workspace/review-profile" method="post">
-      <input type="hidden" name="resumeId" value={resumeId} />
-      <input type="hidden" name="revision" value={profileRevision(fields)} />
-      <section className="panel form-panel">
+      <Input type="hidden" name="resumeId" value={resumeId} />
+      <Input type="hidden" name="revision" value={profileRevision(fields)} />
+      <Card className="panel form-panel">
         <p>Select the extracted values you want to use in your profile. Review conflicting details before approving.</p>
         {Object.entries(profileFields).map(([key, label]) => {
           const current = fields[key as Field];
@@ -41,7 +42,7 @@ export default async function ResumeReview({ params, searchParams }: {
             {proposed && <label className="review-choice"><Input type="checkbox" name="fields" value={key} />Use extracted value</label>}
           </div>;
         })}
-      </section>
+      </Card>
       <Button className="button" type="submit">Approve review</Button>
     </form>
   </Shell>;

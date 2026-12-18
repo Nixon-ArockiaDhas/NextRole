@@ -8,6 +8,8 @@ async function initialize(uri: string) {
     await client.connect();
     const db = client.db(process.env.MONGODB_DB || "nextrole");
     await Promise.all([
+      db.collection("jobDetailCache").createIndex({userId:1,key:1},{unique:true}),
+      db.collection("jobDetailCache").createIndex({expiresAt:1},{expireAfterSeconds:0}),
       db.collection("portalCaptures").createIndex({ userId: 1, url: 1 }, { unique: true }),
       db.collection("portalCaptures").createIndex({ userId: 1, capturedAt: -1 }),
       db.collection("jobEmbeddings").createIndex({userId:1,key:1},{unique:true}),

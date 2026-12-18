@@ -1,4 +1,6 @@
 "use client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useRef, useState } from "react";
 import { FileText, UploadCloud, ArrowRight, Loader2 } from "lucide-react";
 import { notify } from "./snackbar";
@@ -16,8 +18,8 @@ export function ResumeUpload() {
     }}>
       <span className="resume-upload-icon">{name ? <FileText size={24}/> : <UploadCloud size={24}/>}</span>
       <span className="resume-drop-copy"><strong>{name || "Drop your resume here"}</strong><span>{name ? "Ready to upload" : <>or <u>browse files</u></>}</span></span>
-      <input ref={input} className="resume-file-input" type="file" name="resume" aria-label="Choose resume" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" required onChange={event => setName(event.target.files?.[0]?.name || "")}/>
+      <Input ref={input} className="resume-file-input" type="file" name="resume" aria-label="Choose resume" accept=".pdf,.txt,.png,.jpg,.jpeg,.webp" required onChange={event => setName(event.target.files?.[0]?.name || "")}/>
     </label>
-    <div className="resume-upload-footer"><span>Documents · 4 MB <span aria-hidden="true">/</span> Images · 2 MB</span><button className="button" type="submit" disabled={!name || busy}>{busy ? <><Loader2 size={16} className="resume-spin"/> Uploading</> : <>Fill my profile <ArrowRight size={16}/></>}</button></div>
+    <div className="resume-upload-footer"><span>PDF / TXT · 4 MB <span aria-hidden="true">/</span> Images · 2 MB</span><Button className="button" type="submit" disabled={!name || busy}>{busy ? <><Loader2 size={16} className="resume-spin"/> Uploading</> : <>Fill my profile <ArrowRight size={16}/></>}</Button></div>
   </form>;
 }

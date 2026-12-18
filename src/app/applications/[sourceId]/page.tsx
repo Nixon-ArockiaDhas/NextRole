@@ -1,3 +1,5 @@
+import { Card } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
 import {JobAiTools} from "@/components/job-ai-tools";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -103,22 +105,22 @@ export default async function TrackedJobWorkspace({
       <details className="panel form-panel" open={Boolean(job.draft || job.notes)}>
         <summary>Cover letter and notes</summary>
         <form className="stack" action="/api/workspace/job-notes" method="post">
-          <input type="hidden" name="sourceId" value={sourceId}/>
-          <label>Cover letter draft<textarea name="draft" className="letter-text" rows={9} maxLength={20000} defaultValue={job.draft}/></label>
-          <label>Notes and follow-ups<textarea name="notes" className="letter-text" rows={3} maxLength={5000} defaultValue={job.notes}/></label>
-          <button className="button secondary">Save draft and notes</button>
+          <Input type="hidden" name="sourceId" value={sourceId}/>
+          <label>Cover letter draft<Textarea name="draft" className="letter-text" rows={9} maxLength={20000} defaultValue={job.draft}/></label>
+          <label>Notes and follow-ups<Textarea name="notes" className="letter-text" rows={3} maxLength={5000} defaultValue={job.notes}/></label>
+          <Button className="button secondary">Save draft and notes</Button>
         </form>
       </details>
       {!!history.length && <details className="panel form-panel"><summary>Status history</summary>
         {history.map(event=><p key={String(event._id)}>{event.at.toLocaleString("en-IN")} · {event.status} {event.interviewLevel}</p>)}
       </details>}
 
-      <section className="panel form-panel">
+      <Card className="panel form-panel">
         <div className="panel-head">
           <h2>Application Status</h2>
         </div>
         <form className="upload-form" method="post" action="/api/workspace/application-status">
-          <input type="hidden" name="sourceId" value={job.sourceId} />
+          <Input type="hidden" name="sourceId" value={job.sourceId} />
           <label>
             Current status
             <NativeSelect
@@ -147,14 +149,14 @@ export default async function TrackedJobWorkspace({
             Save status
           </Button>
         </form>
-      </section>
+      </Card>
 
-      <section className="panel form-panel">
+      <Card className="panel form-panel">
         <div className="panel-head">
           <h2>Job Posting Source & Description</h2>
           {job.url && (
             <form method="post" action="/api/workspace/rescrape-job">
-              <input type="hidden" name="sourceId" value={job.sourceId} />
+              <Input type="hidden" name="sourceId" value={job.sourceId} />
               <Button className="button secondary compact" type="submit">
                 <RefreshCw size={14} /> Re-scrape from URL
               </Button>
@@ -162,7 +164,7 @@ export default async function TrackedJobWorkspace({
           )}
         </div>
         <form className="stack" method="post" action="/api/workspace/update-job-details">
-          <input type="hidden" name="sourceId" value={job.sourceId} />
+          <Input type="hidden" name="sourceId" value={job.sourceId} />
           <div className="upload-form">
             <label>
               Job title
@@ -179,7 +181,7 @@ export default async function TrackedJobWorkspace({
           </div>
           <label className="stack">
             <span>Job description (scraped from URL — edit or paste full text if needed)</span>
-            <textarea
+            <Textarea
               name="description"
               defaultValue={job.description || ""}
               rows={9}
@@ -204,7 +206,7 @@ export default async function TrackedJobWorkspace({
             </Button>
           </div>
         </form>
-      </section>
+      </Card>
 
       {process.env.AI_PROVIDER === "ollama" && <JobAiTools available={cloudAiReady} sourceId={sourceId} initial={{aiCoverLetter:job.aiCoverLetter,aiAnalysis:job.aiAnalysis,aiScreenshot:job.aiScreenshot}}/>}
       <ResumeRewriter

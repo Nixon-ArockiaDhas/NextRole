@@ -1,3 +1,6 @@
+import {TooltipProvider} from "@/components/ui/tooltip";
+import {Suspense} from "react";
+import {NavigationProgress} from "@/components/navigation-progress";
 import { Snackbars } from "@/components/snackbar";
 import { StoreProvider } from "@/store/provider";
 import type { Metadata } from "next";
@@ -13,5 +16,5 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en" className={cn("font-sans", geist.variable)}><body><StoreProvider>{children}<Snackbars /></StoreProvider></body></html>;
+  return <html lang="en" className={cn("font-sans", geist.variable)}><body><StoreProvider><TooltipProvider><Suspense fallback={null}><NavigationProgress/></Suspense>{children}<Snackbars /></TooltipProvider></StoreProvider></body></html>;
 }

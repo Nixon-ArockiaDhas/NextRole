@@ -104,8 +104,12 @@ seconds. `mxbai-embed-large` returned three real 1024-dimension vectors in 2.08
 seconds. Model IDs were `5ced39dfa4ba` and `468836162de7` respectively.
 These timings are observations, not latency guarantees. The image response
 included redundant skills; generated profile data should remain reviewable.
-The saved remote log is `~/nextrole-real-inference.log`. Production end-to-end
-verification still requires the registered public endpoint and a user workflow.
+The saved remote log is `~/nextrole-real-inference.log`. The public gateway rejected unauthenticated requests (401), listed both models
+with authentication (200), and registered successfully with the deployed Vercel
+backend (200). Settings displayed connected and both models installed. After a
+Studio restart, real text, embedding and vision inference passed again (24.71,
+2.38 and 107.03 seconds). The signed-in workspace had no resume or tracked jobs,
+so a personal resume-to-job workflow remains unverified.
 
 Hugging Face hosting was not provisioned because the signed-in account required
 paid eligibility for Docker creation. No hardware upgrade is performed by these scripts.

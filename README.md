@@ -9,7 +9,7 @@ It supports Qwen2.5-VL 7B chat and mxbai-embed-large embeddings over authenticat
 REST calls. Resume analysis and explicit Cloud AI rewrites use account-scoped
 background tasks with a shared engine lease. Settings shows recent task outcomes.
 Qwen is the only cloud provider. Cloud inference stays disabled until its host is connected.
-No Hugging Face resource or paid plan has been purchased. The signed-in account blocks Docker creation until paid-plan eligibility or an approved grant is available.
+The requested models have been tested on a remote Lightning free CPU Studio. Restart and authenticated temporary endpoint setup are documented in `deploy/job-ai-engine/README.md`. Free Studio sessions stop; this is not an always-on service.
 
 ## Vercel deployment
 

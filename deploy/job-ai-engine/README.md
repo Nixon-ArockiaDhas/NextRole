@@ -10,18 +10,15 @@ license: apache-2.0
 
 # Private remote AI engine
 
-Deploy this directory as a **private** Docker Space or on your own cloud VM.
-No purchase or model installation has been made by adding these files.
+The current deployment uses a remote Lightning free CPU Studio (4 CPUs, 16 GB RAM).
+No model runs on the user's computer. Neither a paid subscription nor a GPU is required.
+The Studio has limited sessions and needs restarting; this does not provide 24/7 inference.
+A free Cloudflare Quick Tunnel provides temporary HTTPS access. It has no uptime guarantee.
+The authenticated registrar updates NextRole when the address changes.
 
-Check account eligibility before creating a Space. Hugging Face currently requires
-an eligible paid plan to create Docker Spaces even on CPU Basic hardware.
-CPU inference and model downloads can exceed Vercel function limits. This is an
-experimental deployment, with no guarantee of response time or availability.
-The container has not been validated on a live Space.
-
-Set a random `AI_ENGINE_TOKEN` secret of at least 32 characters on the host.
-Use that same secret on the NextRole backend. For a private Space also configure
-a Hugging Face read token on Vercel as `HF_TOKEN`.
+Keep `~/nextrole-engine.env` on the Studio with mode 600, containing a random
+`AI_ENGINE_TOKEN` of at least 32 characters. Set the same value as a Vercel secret.
+Do not commit the file. No Hugging Face token is needed for Lightning.
 
 Only the authenticated gateway listens on port 7860. Ollama listens on loopback.
 The gateway allows chat, embedding and model-list requests for two selected models.
@@ -36,15 +33,16 @@ must be stored as a secret, never in this repository or client-side JavaScript.
 # Activate in NextRole
 
 After deploying and testing the engine, set these Vercel production variables and
-redeploy the application. Leave them unset to continue using the current provider.
+redeploy the application. Leave them unset to disable remote AI.
 
 ```
 AI_PROVIDER=ollama
-OLLAMA_BASE_URL=https://YOUR-SPACE.hf.space
+OLLAMA_BASE_URL=https://INITIAL-TUNNEL.trycloudflare.com
+AI_ENGINE_DYNAMIC_HOST=true
 AI_PRIMARY_MODEL=qwen2.5vl:7b
 AI_EMBEDDING_MODEL=mxbai-embed-large
 AI_ENGINE_TOKEN=<secret>
-HF_TOKEN=<private-space read token>
+
 ```
 
 Use `/api/tags` with `X-Engine-Key` and, for private Spaces, the HF bearer token,
@@ -76,20 +74,38 @@ Run `node tests/remote-ai-flow.cjs` after a production build to test the task
 workflow against a synthetic HTTPS server and a disposable local replica-set
 database. This checks application integration and does not measure model quality.
 
-## Current free-account limitation
+## Lightning restart setup
 
-The signed-in Hugging Face account cannot select Docker or Gradio in the creation
-form. CPU Basic has no hourly charge but Docker creation requires a paid plan.
-No container or models have been installed on Hugging Face. No real-inference
-validation has been completed. The app's connection check reports this honestly.
-A community compute grant may provide a free alternative, subject to approval:
-https://huggingface.co/docs/hub/spaces-gpus
+Clone the repository to `~/nextrole-deploy` in the remote Studio. Keep the model
+volume at `~/nextrole-models` (approximately 6.2 GB for both requested models).
+Run `bash ~/nextrole-deploy/deploy/job-ai-engine/lightning-start.sh` on the Studio.
+It recreates the Docker image if needed, starts the limited CPU container and
+Quick Tunnel, and registers the endpoint every two minutes. Registration requires
+both model tags to be available. NextRole rejects expired registrations after ten
+minutes and never falls back to an unverified host.
 
-If eligibility is granted, create a private Docker Space named job-ai-engine,
-choose CPU Basic, and upload these files unchanged. Set AI_ENGINE_TOKEN in
-Space secrets, then wait for the two model downloads. Create a read-only token
-for this private Space, configure the backend variables above, redeploy NextRole,
-and use Settings → AI processing → Check AI connection. Both requested models
-must appear as installed before attempting a real workflow test. Never upgrade
-hardware or subscribe automatically. Keep the grant and any changes of hosting
-architecture subject to the account owner's decision.
+Append this to the Studio's existing `~/.lightning_studio/on_start.sh`, preserving
+its existing contents:
+
+```sh
+nohup bash "$HOME/nextrole-deploy/deploy/job-ai-engine/lightning-start.sh" > "$HOME/nextrole-startup.log" 2>&1 &
+```
+
+This hook runs when you start the Studio. It does not automatically restart a
+stopped Studio or bypass the free session limit. Docker images are rebuilt after
+machine changes; the model volume and gateway secret stay on the Studio disk.
+Only the gateway on 7860 is tunneled; Ollama's management port remains private.
+
+## Actual remote inference validation
+
+On the free CPU Studio, the requested `qwen2.5vl:7b` produced valid JSON for a
+synthetic resume in 16.56 seconds and read a synthetic image resume in 74.61
+seconds. `mxbai-embed-large` returned three real 1024-dimension vectors in 2.08
+seconds. Model IDs were `5ced39dfa4ba` and `468836162de7` respectively.
+These timings are observations, not latency guarantees. The image response
+included redundant skills; generated profile data should remain reviewable.
+The saved remote log is `~/nextrole-real-inference.log`. Production end-to-end
+verification still requires the registered public endpoint and a user workflow.
+
+Hugging Face hosting was not provisioned because the signed-in account required
+paid eligibility for Docker creation. No hardware upgrade is performed by these scripts.

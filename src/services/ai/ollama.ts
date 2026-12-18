@@ -31,11 +31,20 @@ export async function ollamaRequest(
   timeout = 90000,
 ) {
   const config = ollamaConfig();
+  let origin=config.origin;
+  if(process.env.AI_ENGINE_DYNAMIC_HOST === "true") {
+    const {database}=await import("../database");
+    const {registeredEngineOrigin}=await import("./registration");
+    const {db}=await database();
+    const host=await db.collection<{_id:string;origin:string;expiresAt:Date}>("aiEngineHosts").findOne({_id:"active",expiresAt:{$gt:new Date()}});
+    if(!host)throw new Error("The cloud Studio is stopped or its endpoint has expired. Start the free Studio and retry.");
+    origin=registeredEngineOrigin(host.origin);
+  }
   const deadline = Date.now() + timeout;
   for (let attempt = 0; attempt < 3; attempt++) {
     let response: Response;
     try {
-      response = await fetch(config.origin + endpoint, {
+      response = await fetch(origin + endpoint, {
         method: payload ? "POST" : "GET",
         redirect: "error",
         cache: "no-store",

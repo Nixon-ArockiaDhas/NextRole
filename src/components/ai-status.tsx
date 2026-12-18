@@ -1,18 +1,23 @@
 import {EngineConnection} from "./engine-connection";
+import {ResumeParseProgress} from "./resume-parse-progress";
 import { database } from "@/services/database";
 import { resumeAiConfig } from "@/services/resume-rewriter";
-export async function AiStatus({ userId }: { userId: string }) {
+export async function AiStatus({ userId, compact = false }: { userId: string; compact?: boolean }) {
   const config = resumeAiConfig();
   const { db } = await database();
   const tasks = await db
     .collection("aiTasks")
     .find(
-      { userId, expiresAt: { $gt: new Date() } },
-      { projection: { kind: 1, state: 1, createdAt: 1 } },
+      { userId, ...(compact ? {kind:"profile"} : {}), expiresAt: { $gt: new Date() } },
+      { projection: { kind: 1, state: 1, createdAt: 1, resumeId: 1 } },
     )
     .sort({ createdAt: -1 })
     .limit(10)
     .toArray();
+  if (compact) {
+    const task = tasks[0];
+    return task ? <ResumeParseProgress key={String(task._id)} taskId={String(task._id)} initialState={task.state} resumeId={task.resumeId}/> : null;
+  }
   return (
     <section className="panel form-panel">
       <h2>AI processing</h2>
@@ -29,6 +34,7 @@ export async function AiStatus({ userId }: { userId: string }) {
         </p>
       )}
       <EngineConnection/>
+      {tasks.filter(task => task.kind === "profile" && ["queued", "processing"].includes(task.state)).slice(0, 1).map(task => <ResumeParseProgress key={String(task._id)} taskId={String(task._id)}/>)}
       {tasks.length > 0 && (
         <ul>
           {tasks.map((task) => (

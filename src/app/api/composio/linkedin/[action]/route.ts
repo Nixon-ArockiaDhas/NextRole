@@ -1,3 +1,4 @@
+import { applicationOrigin } from "@/services/request-origin";
 import { externalIntegrationsPaused } from "@/services/integration-mode";
 import { NextRequest } from "next/server";
 import { z } from "zod";
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest, context: Context) {
   if (externalIntegrationsPaused()) return result("Composio is paused. Use My Job Shortlist for Python search.");
   const { action } = await context.params;
   if (!["connect", "disconnect", "profile"].includes(action)) return new Response(null, { status: 404 });
-  const origin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : request.nextUrl.origin;
+  const origin = applicationOrigin(request);
   if (request.headers.get("origin") !== origin) return new Response(null, { status: 403 });
   try {
     const account = await currentAccount();

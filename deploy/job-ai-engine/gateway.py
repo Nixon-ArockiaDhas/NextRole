@@ -3,6 +3,9 @@ import hmac
 import json
 import os
 import threading
+import time
+import uuid
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
@@ -11,6 +14,31 @@ SLOT = threading.BoundedSemaphore(1)
 MAX_BODY = 4_000_000
 CHAT_MODEL = os.environ.get('AI_PRIMARY_MODEL', 'qwen2.5vl:7b')
 EMBED_MODEL = os.environ.get('AI_EMBEDDING_MODEL', 'mxbai-embed-large')
+JOBS = {}
+JOBS_LOCK = threading.Lock()
+
+
+def prune_jobs():
+    for key, job in list(JOBS.items()):
+        if time.monotonic() - job['created'] > 900:
+            del JOBS[key]
+
+
+def run_job(job_id, payload):
+    try:
+        request = Request('http://127.0.0.1:11434/api/chat', data=payload,
+                          headers={'Content-Type': 'application/json'})
+        with urlopen(request, timeout=600) as response:
+            result = json.load(response)
+        with JOBS_LOCK:
+            if job_id in JOBS:
+                JOBS[job_id].update(state='completed', result=result)
+    except Exception:
+        with JOBS_LOCK:
+            if job_id in JOBS:
+                JOBS[job_id].update(state='failed', error='Model request could not finish')
+    finally:
+        SLOT.release()
 
 
 def prepare(path, data):
@@ -24,7 +52,7 @@ def prepare(path, data):
             if message.get('role') not in ('system', 'user', 'assistant') or not isinstance(message.get('content'), str):
                 raise ValueError('Invalid message')
         return dict(model=CHAT_MODEL, messages=messages, format='json', stream=False,
-                    keep_alive=0, options=dict(num_ctx=8192, num_predict=3000, num_thread=2, temperature=0.1))
+                    keep_alive=0, options=dict(num_ctx=8192, num_predict=3000, num_thread=3, temperature=0.1))
     if path == '/api/embed':
         inputs = data.get('input')
         if data.get('model') != EMBED_MODEL or not isinstance(inputs, list) or not 1 <= len(inputs) <= 24:
@@ -60,7 +88,16 @@ class Handler(BaseHTTPRequestHandler):
         secret = os.environ.get('AI_ENGINE_TOKEN', '')
         if not secret or not hmac.compare_digest(self.headers.get('X-Engine-Key', ''), secret):
             return self.reply(401, dict(error='Unauthorized'))
-        if self.path not in ('/api/chat', '/api/embed', '/api/tags'):
+        if self.path.startswith('/api/jobs/') and self.command == 'GET':
+            job_id = self.path[len('/api/jobs/'):]
+            if not re.fullmatch(r'[a-f0-9-]{36}', job_id):
+                return self.reply(404, dict(error='Unknown task'))
+            with JOBS_LOCK:
+                prune_jobs()
+                job = JOBS.get(job_id)
+                value = {k: v for k, v in job.items() if k != 'created'} if job else None
+            return self.reply(200 if value else 404, value or dict(error='Task expired'))
+        if self.path not in ('/api/chat', '/api/embed', '/api/tags', '/api/jobs'):
             return self.reply(404, dict(error='Unknown endpoint'))
         if (self.path == '/api/tags') != (self.command == 'GET'):
             return self.reply(405, dict(error='Method not allowed'))
@@ -73,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not 0 < size <= MAX_BODY:
                     return self.reply(413, dict(error='Body too large'))
                 self.connection.settimeout(20)
-                payload = json.dumps(prepare(self.path, json.loads(self.rfile.read(size)))).encode()
+                payload = json.dumps(prepare('/api/chat' if self.path == '/api/jobs' else self.path, json.loads(self.rfile.read(size)))).encode()
             except (ValueError, TypeError, AttributeError):
                 return self.reply(400, dict(error='Invalid request'))
         # Listing installed models does not load a model and must remain available
@@ -81,6 +118,16 @@ class Handler(BaseHTTPRequestHandler):
         inference = self.path != '/api/tags'
         if inference and not SLOT.acquire(blocking=False):
             return self.reply(503, dict(error='Engine busy'))
+        if self.path == '/api/jobs':
+            job_id = str(uuid.uuid4())
+            with JOBS_LOCK:
+                prune_jobs()
+                if len(JOBS) >= 8:
+                    SLOT.release()
+                    return self.reply(503, dict(error='Task storage is full'))
+                JOBS[job_id] = dict(created=time.monotonic(), state='processing')
+            threading.Thread(target=run_job, args=(job_id, payload), daemon=True).start()
+            return self.reply(202, dict(jobId=job_id))
         try:
             request = Request('http://127.0.0.1:11434'+self.path, data=payload,
                               headers={'Content-Type': 'application/json'})

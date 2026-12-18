@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+export const inferenceContext = new AsyncLocalStorage<{jobId?:string;saveJob:(id:string)=>Promise<void>}>();
+export class InferencePending extends Error {}
 
 export function ollamaConfig() {
   const raw = process.env.OLLAMA_BASE_URL?.trim();
@@ -41,10 +45,12 @@ export async function ollamaRequest(
     origin=registeredEngineOrigin(host.origin);
   }
   const deadline = Date.now() + timeout;
+  const asynchronous = endpoint === "/api/chat" && process.env.AI_ENGINE_ASYNC === "true";
+  const context = inferenceContext.getStore();
   for (let attempt = 0; attempt < 3; attempt++) {
     let response: Response;
     try {
-      response = await fetch(origin + endpoint, {
+      response = asynchronous && context?.jobId ? Response.json({jobId:context.jobId}) : await fetch(origin + (asynchronous ? "/api/jobs" : endpoint), {
         method: payload ? "POST" : "GET",
         redirect: "error",
         cache: "no-store",
@@ -55,7 +61,7 @@ export async function ollamaRequest(
             ? { Authorization: "Bearer " + config.hfToken }
             : {}),
         },
-        signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+        signal: AbortSignal.timeout(Math.max(1, Math.min(asynchronous ? 20000 : timeout, deadline - Date.now()))),
         ...(payload ? { body: JSON.stringify(payload) } : {}),
       });
     } catch {
@@ -75,13 +81,45 @@ export async function ollamaRequest(
       await new Promise((resolve) => setTimeout(resolve, 750 * (attempt + 1)));
       continue;
     }
+    if (response.status === 503 && context) throw new InferencePending("The engine is busy.");
     if (!response.ok)
       throw new Error(
         response.status === 503
           ? "AI engine is warming up or busy. Try again shortly."
           : "Remote AI request failed (" + response.status + ").",
       );
-    return response.json();
+    const result = await response.json();
+    if (!asynchronous) return result;
+    if (!/^[a-f0-9-]{36}$/.test(result.jobId)) throw new Error("Remote AI returned an invalid task.");
+    if (context && !context.jobId) {
+      await context.saveJob(result.jobId);
+      context.jobId = result.jobId;
+    }
+    let failures = 0;
+    while (deadline - Date.now() > 1000) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      let status: Response;
+      try {
+        status = await fetch(origin + "/api/jobs/" + result.jobId, {
+          redirect: "error", cache: "no-store",
+          headers: { "X-Engine-Key": config.key, ...(config.hfToken ? {Authorization: "Bearer " + config.hfToken} : {}) },
+          signal: AbortSignal.timeout(Math.max(1, Math.min(15000, deadline - Date.now()))),
+        });
+      } catch {
+        if (++failures < 3) continue;
+        throw new Error("The Qwen task connection was interrupted. Try again shortly.");
+      }
+      if (!status.ok) {
+        if (status.status >= 500 && ++failures < 3) continue;
+        throw new Error("The Qwen task is unavailable. Try again shortly.");
+      }
+      failures = 0;
+      const job = await status.json();
+      if (job.state === "completed") return job.result;
+      if (job.state === "failed") throw new Error("The Qwen model could not finish within the processing limit.");
+    }
+    if (context) throw new InferencePending("The resume is still processing.");
+    throw new Error("The Qwen model exceeded the processing time limit.");
   }
   throw new Error("The Qwen engine did not return a response.");
 }

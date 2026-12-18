@@ -1,3 +1,4 @@
+import { ResumeUpload } from "./resume-upload";
 import { trackingStatuses } from "../services/tracking-schema";
 import { externalIntegrationsPaused } from "../services/integration-mode";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -77,7 +78,7 @@ export function Auth({ mode, token, feedback }: { mode: "login" | "register" | "
       <h1>{titles[mode]}</h1>
       <Notice {...feedback} />
       {mode === "reset" && !token ? <Link className="button" href="/forgot">Request a reset link</Link> : <form action={`${api}/${mode}`} method="post" className="stack">
-        {mode === "register" && process.env.VERCEL && <label>Workspace invitation code<Input type="password" name="invite" autoComplete="off" required /></label>}
+        {mode === "register" && (process.env.VERCEL || process.env.SIGNUP_CODE) && <label>Workspace invitation code<Input type="password" name="invite" autoComplete="off" required /></label>}
         {mode === "register" && <label>Full name<Input name="name" autoComplete="name" maxLength={100} required /></label>}
         {mode === "register" && <label>Username<Input name="username" autoComplete="username" minLength={3} maxLength={32} required /></label>}
         {mode === "login" ? <label>Username or email<Input name="email" autoComplete="username" required /></label> :
@@ -200,32 +201,28 @@ export function Portals({ signedIn, linked, setup, feedSetup, indianApiReady, sc
   </>;
 }
 
-const resumeLabels: Record<MasterResume["parseStatus"], string> = { parsed: "Profile extracted", local: "Profile details extracted", unconfigured: "No profile fields extracted", failed: "AI extraction failed", no_text: "No extractable text", unreadable: "File unreadable by parser", image_saved:"Image saved · Qwen connection needed", queued:"AI analysis queued" };
+const resumeLabels: Record<MasterResume["parseStatus"], string> = { parsed: "Ready", local: "Ready", unconfigured: "Needs review", failed: "Try again", no_text: "Needs review", unreadable: "Needs review", image_saved:"Saved", queued:"Processing" };
 
 export function ResumeStudio({ resumes, feedback }: { resumes: ResumeItem[]; feedback: Feedback }) {
-  return <>
-    <Heading title="Resume Studio" detail="Upload and download your read-only master resumes." action={<Link className="button secondary" href="/recommended">See recommended jobs</Link>} />
-    <Notice {...feedback} />
-    <section className="panel form-panel">
-      <span className="tile-icon"><UploadCloud size={22} /></span><h2>Upload a master resume</h2><p>PDF, DOCX or TXT up to 4 MB. PNG, JPEG or WebP image resumes up to 2 MB. Each upload fills available blank profile fields. Your original is saved in your account.</p>
-      <form action={`${api}/upload`} method="post" encType="multipart/form-data" className="upload-form">
-        <label>Resume file<Input type="file" name="resume" accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp" required /></label>
-        <Button className="button" type="submit">Save original <UploadCloud size={17} /></Button>
-      </form>
+  return <div className="resume-studio">
+    <Heading title="Your resumes" detail="One upload. A profile ready for your next role." action={<Link className="button secondary" href="/profile">My profile <ArrowUpRight size={16}/></Link>} />
+    {feedback.error && <Notice error={feedback.error}/>}
+    <ResumeUpload/>
+    <section className="resume-library">
+      <div className="resume-library-heading"><h2>Documents <span>{resumes.length}</span></h2></div>
+      {resumes.length ? <ul className="resume-document-list">{resumes.map(resume => <li key={resume._id}>
+        <span className="resume-document-icon"><FileText size={21}/></span>
+        <div className="resume-document-info"><strong title={resume.name}>{resume.name}</strong><span>{clock.format(resume.uploadedAt)}</span></div>
+        <span className={`resume-badge ${["parsed", "local"].includes(resume.parseStatus) ? "is-ready" : resume.parseStatus === "queued" ? "is-active" : "is-review"}`}><i/>{resumeLabels[resume.parseStatus]}</span>
+        <Link className="resume-review-link" href={`/resumes/${resume._id}/review`}>Review <ArrowUpRight size={14}/></Link>
+        <details className="resume-more"><summary aria-label={`Actions for ${resume.name}`}>•••</summary><div className="resume-more-menu">
+          <form action={`${api}/fill-profile`} method="post"><input type="hidden" name="resumeId" value={resume._id}/><button type="submit">Update profile</button></form>
+          <a href={`${api}/download/${resume._id}`}><ArrowDownToLine size={14}/> Download original</a>
+          <DeleteResume id={resume._id} name={resume.name}/>
+        </div></details>
+      </li>)}</ul> : <div className="resume-library-empty"><FileText size={22}/><p>Your resumes will appear here.</p></div>}
     </section>
-    <section className="panel form-panel"><div className="panel-heading"><h2>Upload history</h2><Link className="text-link" href="/profile">Review my profile <ArrowRight size={15} /></Link></div>
-      {resumes.length ? <ul className="activity">{resumes.map((resume) => <li key={resume._id}>
-        <span className="small-icon"><FileText size={18} /></span><div className="resume-name"><strong>{resume.name}</strong><small>{clock.format(resume.uploadedAt)} · {resumeLabels[resume.parseStatus]}</small></div>
-        <Link className="button secondary compact" href={`/resumes/${resume._id}/review`}>Review details</Link>
-        <form action={`${api}/fill-profile`} method="post">
-          <input type="hidden" name="resumeId" value={resume._id} />
-          <Button className="button secondary compact" type="submit">Fill profile</Button>
-        </form>
-        <DeleteResume id={resume._id} name={resume.name} />
-        <a className="button secondary compact" href={`${api}/download/${resume._id}`}><ArrowDownToLine size={16} /> Original</a>
-      </li>)}</ul> : <p>No master resumes uploaded.</p>}
-    </section>
-  </>;
+  </div>;
 }
 
 export function ProfilePage({ profile, account, feedback }: { profile: Profile; account: Account; feedback: Feedback }) {

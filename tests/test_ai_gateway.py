@@ -1,6 +1,7 @@
 import importlib.util
 import pathlib
 import unittest
+import time
 
 path = pathlib.Path(__file__).resolve().parents[1] / 'deploy/job-ai-engine/gateway.py'
 spec = importlib.util.spec_from_file_location('gateway', path)
@@ -8,6 +9,20 @@ gateway = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gateway)
 
 class GatewayTests(unittest.TestCase):
+    def test_old_inference_results_expire_without_removing_active_results(self):
+        saved = dict(gateway.JOBS)
+        try:
+            gateway.JOBS.clear()
+            gateway.JOBS['expired'] = {'created': time.monotonic()-901, 'state':'completed'}
+            gateway.JOBS['active'] = {'created': time.monotonic(), 'state':'processing'}
+            with gateway.JOBS_LOCK:
+                gateway.prune_jobs()
+            self.assertNotIn('expired', gateway.JOBS)
+            self.assertIn('active', gateway.JOBS)
+        finally:
+            gateway.JOBS.clear()
+            gateway.JOBS.update(saved)
+
     def test_bounds_and_management_rejection(self):
         with self.assertRaises(ValueError):
             gateway.prepare('/api/pull', {'model':gateway.CHAT_MODEL})

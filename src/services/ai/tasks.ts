@@ -2,7 +2,7 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { database } from "../database";
 import { rewriteResumeForJob } from "../resume-rewriter";
-import { ollamaJson } from "./ollama";
+import { ollamaJson, inferenceContext, InferencePending } from "./ollama";
 import type { Profile } from "../resumes";
 
 type RewriteInput = Parameters<typeof rewriteResumeForJob>[0];
@@ -22,6 +22,7 @@ type Task = {
   leaseUntil?: Date;
   result?: Record<string, unknown>;
   error?: string;
+  remoteJobId?: string;
 };
 export async function enqueueAiTask(
   task: Pick<
@@ -197,27 +198,44 @@ export async function processNextAiTask(userId?: string) {
         )
         .findOne({ _id: task.resumeId, userId: task.userId });
       if (!resume) throw new Error("Source removed");
-      const fields = await extractProfile(resume.text, resume.mime?.startsWith("image/") ? resume.base64 : undefined);
+      const taskId = task._id;
+      const fields = await inferenceContext.run({
+        jobId:task.remoteJobId,
+        saveJob:async remoteJobId=>{await tasks.updateOne({_id:taskId},{$set:{remoteJobId}});},
+      },()=>extractProfile(resume.text, resume.mime?.startsWith("image/") ? resume.base64 : undefined));
       await profileFromStoredResume(task.userId, task.resumeId, fields);
       if(resume.mime?.startsWith("image/"))await db.collection<{_id:string;text:string;userId:string}>("masterResumes").updateOne({_id:task.resumeId,userId:task.userId},{$set:{text:Object.entries(fields).map(([key,value])=>key+": "+value).join("\n")}});
       await tasks.updateOne(
         { _id: task._id },
-        { $set: { state: "completed" }, $unset: { leaseUntil: "" } },
+        { $set: { state: "completed" }, $unset: { leaseUntil: "", remoteJobId: "" } },
       );
     }
-  } catch {
-    if (task)
+  } catch (error) {
+    if (task && error instanceof InferencePending) {
+      await tasks.updateOne({_id:task._id},{$set:{state:"queued"},$unset:{leaseUntil:""}});
+      return;
+    }
+    const message = error instanceof Error ? error.message : "";
+    const errorCode = error instanceof SyntaxError ? "invalid_json" : error instanceof z.ZodError ? "invalid_fields" :
+      /time limit|processing limit|within the time/i.test(message) ? "inference_timeout" :
+      /host|connection|reached|unavailable|expired|warming up/i.test(message) ? "engine_unavailable" : "processing_failed";
+    if (task) {
+      console.warn("AI task failed", { taskId: task._id, kind: task.kind, code: errorCode });
       await tasks.updateOne(
         { _id: task._id },
         {
           $set: {
             state: "failed",
+            errorCode,
             error:
-              "AI processing could not finish or the source was changed. Your saved documents are safe. Please retry.",
+              errorCode === "inference_timeout" ? "Processing took too long. Your resume is saved; try again shortly." :
+              errorCode === "engine_unavailable" ? "The cloud engine is unavailable. Your resume is saved; retry when connected." :
+              "Could not fill your profile. Your saved resume is safe. Please retry.",
           },
           $unset: { input: "", image: "", leaseUntil: "" },
         },
       );
+    }
   } finally {
     await locks.deleteOne({ _id: lockId, owner });
   }

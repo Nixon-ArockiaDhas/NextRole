@@ -240,3 +240,16 @@ The three user-selected actors are now integrated through `scripts/apify_jobs.py
 Configure `APIFY_JOBS_ENABLED=true`, server-only `APIFY_API_TOKEN`, and `APIFY_JOBS_MAX_CHARGE_USD=0.10`. Other legacy integrations remain paused. Opening the default shortlist refreshes all three sources; choosing a portal refreshes that source. Runs start asynchronously and are polled on later visits; no manual import is needed. Successful results remain cached for 24h. Failed/aborted runs can supply partial results; failure statuses remain visible. A shared lock prevents simultaneous duplicate starts and monthly worst-case reservations cap this installation at $4.50/month. This cap does not cover other Apify usage, and deleting the ignored `.local/apify-jobs` directory resets the ledger. Use Apify Free and account limits as the account-wide safeguard.
 
 Searches currently target Chennai UI/UX/product design roles; matching uses the signed-in user's local profile, with no resume sent to Apify. The worker validates posting domains and actual job locations and discards unrelated roles. These are refresh-on-visit searches, not an OS background schedule. Unknown location results are excluded. A ₹/salary field is not fabricated when missing.
+
+### Client state and request security
+
+Redux Toolkit manages transient notifications and RTK Query caches AI connection
+status. The client provider creates a separate store per server request and browser
+session; it does not persist resumes, credentials, or authentication tokens in Redux
+or local storage. Connection checks reuse results briefly and share in-flight requests.
+
+`src/proxy.ts` uses the Next.js 16 Proxy convention (the replacement for middleware).
+It checks browser mutation origins and rejects missing or malformed session cookies
+before private routes render. Route handlers still validate sessions against MongoDB
+and enforce ownership. Private responses disable shared caching; static assets bypass
+Proxy. Signed-out visitors are redirected to login before the workspace overview renders.

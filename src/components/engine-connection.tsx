@@ -1,20 +1,12 @@
 "use client";
-import { useState } from "react";
+import { useLazyEngineStatusQuery } from "@/store/store";
 import { notify } from "./snackbar";
 export function EngineConnection() {
-  const [status, setStatus] = useState<{
-    state: string;
-    models: { name: string; available: boolean }[];
-  }>();
-  const [busy, setBusy] = useState(false);
+  const [checkStatus, { data: status, isFetching: busy, fulfilledTimeStamp }] = useLazyEngineStatusQuery();
   async function check() {
-    setBusy(true);
     try {
-      const response = await fetch("/api/ai/status");
-      if (!response.ok)
-        throw new Error("Could not check the engine. Try again shortly.");
-      const data = await response.json();
-      setStatus(data);
+      const recent = Boolean(fulfilledTimeStamp && Date.now() - fulfilledTimeStamp < 10000);
+      const data = await checkStatus(undefined, recent).unwrap();
       notify(
         data.state === "connected"
           ? "Qwen engine reached."
@@ -26,8 +18,6 @@ export function EngineConnection() {
         error instanceof Error ? error.message : "Connection check failed.",
         "error",
       );
-    } finally {
-      setBusy(false);
     }
   }
   return (

@@ -1,4 +1,5 @@
 import {ollamaJson} from "./ai/ollama";
+import {normalizeProfileOutput} from "./ai/profile-output";
 import { aiConfiguration } from "./ai/config";
 import { createHash } from "node:crypto";
 import type { Binary, ClientSession } from "mongodb";
@@ -60,9 +61,10 @@ async function readText(bytes: Buffer, mime: string) {
 export async function extractProfile(text: string, image?:string) {
   const config = aiConfiguration();
   if (!config.key) throw new Error("AI provider key missing");
-  const fields = profileSchema.parse(await ollamaJson(
-    "Extract only explicitly stated candidate facts. Never invent employment, dates, qualifications, skills or preferences. Use empty strings for absent fields. Schema: "+JSON.stringify(profileFields),
-    {resume:text.slice(0,25000)},image?[image]:undefined));
+  if (!text.trim() && !image) throw new Error("Resume has no readable content");
+  const fields = profileSchema.parse(normalizeProfileOutput(await ollamaJson(
+    "Extract explicitly stated candidate facts into ONE compact flat JSON object. Use the exact field keys below. Every value must be a plain string; join skills and other lists with commas. Omit unknown or unstated fields. Keep summaries under 400 characters and all other values concise. Never invent employment, dates, qualifications, skills, preferences, or calculate experience from dates. Do not repeat the resume or include explanations. Fields: "+JSON.stringify(profileFields),
+    {resume:text.slice(0,25000)},image?[image]:undefined), extractedFields, text));
   return Object.fromEntries(extractedFields.flatMap(key=>fields[key] ? [[key,fields[key]]] : []));
 }
 
@@ -115,6 +117,12 @@ export async function uploadResume(userId: string, file: File) {
     if (mime === "text/plain") return null;
   }
   if(image)resume.parseStatus=aiConfiguration().key ? "queued" : "image_saved";
+  const useQwen = Boolean((resume.text || image) && aiConfiguration().key);
+  if (useQwen) {
+    resume.parseStatus = "queued";
+    // Let Qwen supply the profile fields rather than pre-filling them with heuristics.
+    resume.extracted = {};
+  }
   const { client, db } = await database();
   await client.withSession((session) => session.withTransaction(async () => {
     await db.collection<MasterResume>("masterResumes").insertOne(resume, { session });
@@ -123,7 +131,7 @@ export async function uploadResume(userId: string, file: File) {
       await fillProfile(userId, resume._id, resume.extracted, resume.parseStatus === "parsed" ? "AI" : "SYSTEM", session);
     }
   }));
-  if ((resume.text || image) && aiConfiguration().key) {
+  if (useQwen) {
     const {enqueueAiTask}=await import("./ai/tasks");
     await enqueueAiTask({kind:"profile",userId,resumeId:resume._id});
   }

@@ -1,3 +1,4 @@
+import { applicationOrigin } from "@/services/request-origin";
 import { externalIntegrationsPaused } from "@/services/integration-mode";
 import { NextRequest, NextResponse } from "next/server";
 import { LinkedInSearchError, linkedInSearchConfigured, linkedInSearchQuery, searchLinkedInJobs } from "../../../../../connectors/linkedin-search";
@@ -9,7 +10,7 @@ function json(data: object, status = 200) {
 
 export async function POST(request: NextRequest) {
   if (externalIntegrationsPaused()) return json({ error: "External job APIs are paused. Use My Job Shortlist for Python search." }, 503);
-  const origin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : request.nextUrl.origin;
+  const origin = applicationOrigin(request);
   if (request.headers.get("origin") !== origin) return json({ error: "Request origin is not allowed." }, 403);
 
   try {

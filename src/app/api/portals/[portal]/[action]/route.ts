@@ -1,3 +1,4 @@
+import { applicationOrigin } from "@/services/request-origin";
 import { externalIntegrationsPaused } from "@/services/integration-mode";
 import { randomBytes } from "node:crypto";
 import { MongoServerError } from "mongodb";
@@ -25,7 +26,7 @@ function feedback(message: string, success = false) {
 }
 
 function origin(request: NextRequest) {
-  return process.env.APP_URL ? new URL(process.env.APP_URL).origin : request.nextUrl.origin;
+  return applicationOrigin(request);
 }
 
 function callbackUrl(request: NextRequest, portal: string) {

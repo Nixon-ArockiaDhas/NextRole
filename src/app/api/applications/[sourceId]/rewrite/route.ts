@@ -1,3 +1,4 @@
+import { applicationOrigin } from "@/services/request-origin";
 import {enqueueAiTask,processNextAiTask} from "@/services/ai/tasks";
 import {resumeAiConfig} from "@/services/resume-rewriter";
 import { after, NextResponse } from "next/server";
@@ -23,7 +24,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ sourceId: string }> },
 ) {
-  const origin=process.env.APP_URL ? new URL(process.env.APP_URL).origin : new URL(request.url).origin;
+  const origin=applicationOrigin(request);
   if(request.headers.get("origin") !== origin)return new Response(null,{status:403});
   const account = await currentAccount();
   if (!account) return NextResponse.json({ error: "Sign in required." }, { status: 401 });

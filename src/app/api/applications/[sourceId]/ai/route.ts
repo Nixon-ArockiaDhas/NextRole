@@ -1,3 +1,4 @@
+import { applicationOrigin } from "@/services/request-origin";
 import {aiConfiguration} from "@/services/ai/config";
 import { after } from "next/server";
 import { z } from "zod";
@@ -10,9 +11,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ sourceId: string }> },
 ) {
-  const origin = process.env.APP_URL
-    ? new URL(process.env.APP_URL).origin
-    : new URL(request.url).origin;
+  const origin = applicationOrigin(request);
   if (request.headers.get("origin") !== origin)
     return new Response(null, { status: 403 });
   const account = await currentAccount();

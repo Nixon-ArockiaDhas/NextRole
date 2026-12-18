@@ -108,8 +108,25 @@ The saved remote log is `~/nextrole-real-inference.log`. The public gateway reje
 with authentication (200), and registered successfully with the deployed Vercel
 backend (200). Settings displayed connected and both models installed. After a
 Studio restart, real text, embedding and vision inference passed again (24.71,
-2.38 and 107.03 seconds). The signed-in workspace had no resume or tracked jobs,
-so a personal resume-to-job workflow remains unverified.
+2.38 and 107.03 seconds). A subsequent real uploaded PDF (4,492 extracted characters) completed remote Qwen
+profile extraction in about six minutes, initially producing 24 nonempty fields. Evidence and placeholder validation
+retained 17 fields and removed inferred preferences, an inferred username and an
+unknown location. The local profile form displayed the populated candidate details,
+including technical skills. End-to-end
+job matching and application generation remain separate validation steps.
 
 Hugging Face hosting was not provisioned because the signed-in account required
 paid eligibility for Docker creation. No hardware upgrade is performed by these scripts.
+
+## Long CPU requests through the temporary tunnel
+
+The gateway supports authenticated `POST /api/jobs` with a native chat payload,
+returning a task ID immediately. `GET /api/jobs/<id>` returns processing, completed
+(with the native Ollama result), or failed. Only one inference runs at a time.
+Results stay in bounded memory (eight records, fifteen-minute expiry); no prompts or
+results are logged or written to disk. Restarting the gateway discards these tasks.
+
+Set server-only `AI_ENGINE_ASYNC=true` after deploying this gateway version. The
+backend submits once and polls using short HTTPS requests, avoiding Cloudflare's
+125-second HTTP read timeout. CPU work has a ten-minute deadline. Profile tasks retain the remote job ID server-side and resume polling in a later worker if an application request reaches its time limit. This
+flag is enabled in the local app; Vercel production was not changed.

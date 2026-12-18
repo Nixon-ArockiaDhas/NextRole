@@ -1,3 +1,4 @@
+import { applicationOrigin } from "@/services/request-origin";
 import {processNextAiTask} from "@/services/ai/tasks";
 import {resumeAiConfig} from "@/services/resume-rewriter";
 import {letterDraft,listingKey} from "@/services/job-inbox";
@@ -55,7 +56,7 @@ export async function GET(_request: NextRequest, context: Context) {
 
 export async function POST(request: NextRequest, context: Context) {
   const [action, extra] = (await context.params).action ?? [];
-  const allowedOrigin = process.env.APP_URL ? new URL(process.env.APP_URL).origin : request.nextUrl.origin;
+  const allowedOrigin = applicationOrigin(request);
   if (extra || !action) return new Response(null, { status: 404 });
   if (request.headers.get("origin") !== allowedOrigin) return new Response("Request origin is not allowed.", { status: 403 });
   const paths: Record<string, string> = { "job-notes":"/applications", letter:"/cover-letters", "save-match":"/recommended", login: "/login", register: "/register", forgot: "/forgot", reset: "/reset", logout: "/settings", profile: "/profile", upload: "/resumes", "fill-profile": "/resumes", "review-profile": "/resumes", "delete-resume": "/resumes", automation: "/applications", "save-job": "/applications", "remove-job": "/applications", "import-job-alert": "/applications", "import-portal-jobs": "/recommended", "view-job": "/applications", "add-job-url": "/applications", "update-job-details": "/applications", "rescrape-job": "/applications", "remove-tracking": "/applications", "track-job": "/applications", "application-status": "/applications" };
@@ -100,7 +101,7 @@ export async function POST(request: NextRequest, context: Context) {
       }
       if (!email.success || !password.success) return new Response(null, { status: 400 });
       if (action === "register") {
-        if (process.env.VERCEL && (!process.env.SIGNUP_CODE || form.get("invite") !== process.env.SIGNUP_CODE))
+        if ((process.env.VERCEL || process.env.SIGNUP_CODE) && (!process.env.SIGNUP_CODE || form.get("invite") !== process.env.SIGNUP_CODE))
           return feedback(path,"Enter the private workspace invitation code.","error");
         const name = z.string().trim().min(2).max(100).safeParse(form.get("name"));
         if (!name.success) return feedback(path, "Enter your full name.", "error");
@@ -191,7 +192,7 @@ export async function POST(request: NextRequest, context: Context) {
         failed: "Original saved. The AI provider could not extract a profile.",
         no_text: "Original saved. This document has no extractable text.",
         unreadable: "Original saved. The document parser could not read its contents.",
-        queued:"Image saved. Qwen analysis queued.",
+        queued:"Resume uploaded. Preparing your profile.",
         image_saved:"Image saved. Analysis will be available when the Qwen engine is connected.",
       }[status];
       return feedback(path, message, "success");
@@ -254,7 +255,7 @@ export async function POST(request: NextRequest, context: Context) {
       const id = z.uuid().safeParse(form.get("resumeId"));
       const result = id.success ? await fillProfileFromSavedResume(userId, id.data) : null;
       if (!result) return feedback(path, "Resume not found.", "error");
-      if(result.queued){after(()=>processNextAiTask(userId));return feedback(path,"Qwen analysis queued.","success");}
+      if(result.queued){after(()=>processNextAiTask(userId));return feedback(path,"Preparing your profile.","success");}
       if (result.noFields) return feedback(path, "No profile details could be extracted from this resume.", "error");
       return feedback(path, result.filled ? `Filled ${result.filled} profile fields.` : "Your profile already has values for the extracted fields.", "success");
     }

@@ -46,10 +46,7 @@ export default async function Workspace({ params, searchParams }: {
   } catch {
     return <Shell path={path} account={null}><Heading title="Workspace unavailable" detail="The database connection timed out. Try again shortly." /><Link href="/login" className="button secondary">Sign in</Link></Shell>;
   }
-  const publicPage = path === "/" || path === "/portals";
-  if (!account && !publicPage) redirect("/login");
-
-  if (account && path === "/") redirect("/recommended" + (feedback.success ? "?success="+encodeURIComponent(feedback.success) : ""));
+  if (!account) redirect("/login");
   let profile: Profile = {};
   let events: AuditItem[] = [];
   let resumes: ResumeItem[] = [];
@@ -77,6 +74,17 @@ export default async function Workspace({ params, searchParams }: {
       resumes = await db.collection<ResumeItem>("masterResumes")
         .find(scope).project<ResumeItem>({ name: 1, uploadedAt: 1, parseStatus: 1, sha256: 1 })
         .sort({ uploadedAt: -1 }).toArray();
+      const latest = await db.collection("aiTasks").aggregate<{_id:string;state:string}>([
+        {$match:{...scope,kind:"profile",resumeId:{$in:resumes.map(resume=>resume._id)},expiresAt:{$gt:new Date()}}},
+        {$sort:{createdAt:-1}},
+        {$group:{_id:"$resumeId",state:{$first:"$state"}}},
+      ]).toArray();
+      const states = new Map(latest.map(task=>[task._id,task.state]));
+      resumes = resumes.map(resume=>{
+        const state=states.get(resume._id);
+        const parseStatus:ResumeItem["parseStatus"] = state === "completed" ? "parsed" : state === "failed" ? "failed" : state === "queued" || state === "processing" ? "queued" : resume.parseStatus;
+        return {...resume,parseStatus};
+      });
     }
     if (path === "/applications") {
       const [rawApps, tailoredIds] = await Promise.all([
@@ -101,7 +109,7 @@ export default async function Workspace({ params, searchParams }: {
   let content;
   switch (path) {
     case "/": content = <Overview account={account} resumeCount={resumeCount} trackedCount={trackedCount} tailoredCount={tailoredCount} events={events} />; break;
-    case "/resumes": content = <ResumeStudio resumes={resumes} feedback={feedback} />; break;
+    case "/resumes": content = <><ResumeStudio resumes={resumes} feedback={feedback} /><AiStatus userId={account!._id} compact/></>; break;
     case "/profile": content = <ProfilePage profile={profile} account={account!} feedback={feedback} />; break;
     case "/audit": content = <>
       <Heading title="Audit Trail" detail="Recent activity recorded for your workspace." />

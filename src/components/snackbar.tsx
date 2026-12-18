@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import { notificationAdded, notificationRemoved } from "@/store/store";
 
 export type SnackbarKind = "success" | "error" | "info";
 export function notify(message: string, kind: SnackbarKind = "info") {
@@ -8,15 +10,16 @@ export function notify(message: string, kind: SnackbarKind = "info") {
 }
 
 export function Snackbars() {
-  const [messages, setMessages] = useState<{ id: number; message: string; kind: SnackbarKind }[]>([]);
+  const messages = useAppSelector(state => state.notifications);
+  const dispatch = useAppDispatch();
   useEffect(() => {
-    let id = 0;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const show = (message: string, kind: SnackbarKind) => {
-      const key = ++id;
-      setMessages(items => [...items.filter(item => item.message !== message), { id: key, message, kind }].slice(-4));
+      const action = notificationAdded(message, kind);
+      dispatch(action);
+      const key = action.payload.id;
       const timer = setTimeout(() => {
-        setMessages(items => items.filter(item => item.id !== key));
+        dispatch(notificationRemoved(key));
         timers.delete(timer);
       }, kind === "error" ? 12000 : 6500);
       timers.add(timer);
@@ -67,8 +70,8 @@ export function Snackbars() {
       window.removeEventListener("offline", offline);
       window.removeEventListener("online", online);
     };
-  }, []);
+  }, [dispatch]);
   return <div className="snackbar-stack" aria-label="Notifications">{messages.map(item => <div key={item.id} className={`snackbar ${item.kind}`} role={item.kind === "error" ? "alert" : "status"}>
-    <span>{item.message}</span><button type="button" aria-label="Dismiss notification" onClick={() => setMessages(items => items.filter(message => message.id !== item.id))}>×</button>
+    <span>{item.message}</span><button type="button" aria-label="Dismiss notification" onClick={() => dispatch(notificationRemoved(item.id))}>×</button>
   </div>)}</div>;
 }

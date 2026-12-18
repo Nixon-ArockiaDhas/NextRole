@@ -83,3 +83,15 @@ test('status reports missing configuration without pretending models are availab
   assert.ok(result.models.every(m=>!m.available));
  }finally{process.env=saved}
 });
+
+test('resumable inference context keeps concurrent users and remote job IDs isolated', async () => {
+ const {inferenceContext}=await import('../src/services/ai/ollama.ts');
+ const saved=[];
+ await Promise.all(['job-one','job-two'].map(jobId=>inferenceContext.run({jobId,saveJob:async id=>{saved.push(id)}},async()=>{
+  await new Promise(resolve=>setTimeout(resolve,5));
+  assert.equal(inferenceContext.getStore().jobId,jobId);
+  await inferenceContext.getStore().saveJob(jobId);
+ })));
+ assert.deepEqual(saved.sort(),['job-one','job-two']);
+ assert.equal(inferenceContext.getStore(),undefined);
+});
